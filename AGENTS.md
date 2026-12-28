@@ -44,6 +44,26 @@ Informa resultados, limitaciones y pendientes sin información sensible.
 No hagas commits, pushes, cambios en AWS, inicialización de Amplify ni operaciones
 de Terraform sin una instrucción explícita para esa fase.
 
+## Configuración y seguridad
+
+- Antes de un comando relevante, explica su finalidad, por qué hace falta,
+  qué modifica y el resultado esperado. Después de cada fase, resume cambios,
+  pruebas, límites y pendientes sin incluir secretos.
+- No fijes en el código credenciales, tokens, contraseñas, cuentas, ARN,
+  endpoints privados ni valores de producción. Usa variables de entorno en
+  local y mantén `.env.example` sin secretos. No expongas secretos mediante
+  `NEXT_PUBLIC_*`, logs, capturas o respuestas.
+- Mantén `bun run dev` independiente de AWS y Docker. Para el
+  [fullstack local](docs/aws/local-development.md) usa `aws amplifygen3 local run`
+  y `aws amplifygen3 local stop`. No repitas la inicialización ni dupliques
+  `AMPLIFY_BACKEND_URL` o `AMPLIFY_BACKEND_PUBLISHABLE_KEY` en archivos de entorno.
+  No versiones `.secrets/`, `.amplify/` ni `amplify.local.json`.
+- Para infraestructura futura, usa variables Terraform y archivos tfvars por
+  ambiente. Versiona solo ejemplos sin secretos y `.terraform.lock.hcl`, nunca
+  valores reales, planes o estados. Gestiona secretos de producción en AWS
+  Secrets Manager y acceso AWS con roles IAM de mínimo privilegio y
+  credenciales temporales. Estas convenciones no autorizan aprovisionamiento.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -1,6 +1,6 @@
 # Cómo contribuir a EchoWeave
 
-Cuando Juan publique la base, parte de `develop` y usa la rama de tu rol según
+Parte de `develop` y usa la rama de tu rol según
 [ARRANQUE_EQUIPO](docs/equipo/ARRANQUE_EQUIPO.md). Revisa [AGENTS.md](AGENTS.md)
 y tu archivo `docs/equipo/CODEX_*.md` antes de modificar rutas compartidas.
 
@@ -13,6 +13,20 @@ y tu archivo `docs/equipo/CODEX_*.md` antes de modificar rutas compartidas.
 4. Abre el PR hacia `develop` con alcance, pruebas, resultados y pendientes.
    Coordina con Juan cualquier cambio de dependencia o de configuración común.
    Mantén los cambios de infraestructura separados.
+
+## Dos formas de trabajar en local
+
+- **Frontend y mocks:** usa el flujo anterior sin Docker ni credenciales AWS.
+  No hace falta levantar Amplify para las pruebas del frontend.
+- **Fullstack:** sigue la [guía local de Gen 3](docs/aws/local-development.md).
+  `aws amplifygen3 local run` inicia también Next.js; no lo combines con otro
+  `bun run dev`. Al terminar, usa `aws amplifygen3 local stop`. No reinicialices
+  el proyecto ni copies el estado local de otro checkout.
+
+Conserva `bun.lock` como único lockfile de la aplicación. No subas salidas de
+la CLI sin revisar, archivos de entorno reales, secretos ni entradas locales de
+Terraform. Documenta solo nombres y ejemplos no sensibles en `.env.example`.
+No dupliques las variables de backend que proporciona Amplify.
 
 ## Decisión pendiente sobre v1
 

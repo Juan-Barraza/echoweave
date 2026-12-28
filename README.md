@@ -1,13 +1,15 @@
 # EchoWeave
 
-Frontend starter for AWS Amplify Your Ideas. The seven routes are placeholders.
-There is no authentication, storage, media processing, business API or deployed backend.
+Next.js starter for AWS Amplify Your Ideas. The seven routes are placeholders.
+The optional Amplify Gen 3 local stack provides PostgreSQL, Auth and a Data API.
+The UI does not sign users in or read the database. There are no business
+tables, media pipelines, business endpoints or cloud deployments in this setup.
 
-## Local setup
+## Frontend only (default)
 
 Use Node.js 24 (tested with 24.13.1) and Bun 1.3.4. Run from the repository root.
 The first install needs access to the package registry. No AWS account, Docker,
-Terraform, remote fonts or running services are needed for this phase.
+Terraform, remote fonts or running services are needed for this workflow.
 
 ```sh
 bun install --frozen-lockfile
@@ -31,6 +33,28 @@ from [.env.example](.env.example), set `ECHOWEAVE_MOCK=true` and restart
 Only the server reads the file and validates the progress object. The page
 renders the title alone. Production ignores the flag. The demo is independent
 and will need its own authorized public data.
+
+## Local fullstack (optional)
+
+After the frozen install, stop any standalone dev server. With Docker Desktop
+running and an AWS CLI that supports `amplifygen3 local`, run from the root:
+
+```sh
+aws amplifygen3 local run
+```
+
+This starts the backend **and** Next.js. Use the URL printed by the CLI.
+The first run needs public image registry access, not an AWS login.
+In a second terminal at the same root, check the stack and stop it when done:
+
+```sh
+aws amplifygen3 local status
+aws amplifygen3 local db query "SELECT 1 AS health_check"
+aws amplifygen3 local stop
+```
+
+Do not paste raw CLI output into a PR. See the [local guide](docs/aws/local-development.md)
+for Windows shutdown, automatic variables, generated files and validation scope.
 
 ## Commands
 
@@ -65,7 +89,6 @@ and `revealFor(AnalysisInputSchema.parse(snapshot))` on the server to check
 source references. Session, access, current versions and quotas still require
 server enforcement. Never import the complete fixture in client code.
 
-The existing `amplify.jsonc` contains only `{}`. It is a placeholder, not a
-deployment configuration. Juan will handle Amplify separately. See
-[setup evidence](docs/evidence/aws-amplify-v3.md), [team workflow](CONTRIBUTING.md)
-and [ownership](AGENTS.md).
+[amplify.jsonc](amplify.jsonc) already contains the fullstack configuration.
+Do not reinitialize it. See [validation evidence](docs/evidence/aws-amplify-v3.md),
+[team workflow](CONTRIBUTING.md) and [ownership](AGENTS.md).

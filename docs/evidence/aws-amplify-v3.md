@@ -1,6 +1,82 @@
 # AWS Agent Toolkit y EchoWeave · 28 de diciembre de 2026
 
-## Alcance y procedencia
+## Validación fullstack local · infra/juan-platform
+
+Se verificó el registro con `aws agent-toolkit list-installed-skills --agent codex`
+y se leyó la habilidad instalada `aws-amplify`, campo `version: 3`. Se usaron
+las referencias del Toolkit para tomar estas decisiones:
+
+| Referencia | Aplicación en EchoWeave |
+| --- | --- |
+| `backend-start.md`, `backend-local-setup.md` | [amplify.jsonc](../../amplify.jsonc) ya tenía activos frontend y backend, con correo y contraseña. También existían el estado local y la contraseña de base de datos. No se respaldó un marcador ni se repitió la inicialización. |
+| `getting-started.md` | Se mantuvo `next build` separado del adaptador oficial. El empaquetado con Bun detectó Next.js 16.5.3 y completó el adaptador nativo. |
+| `backend-local-run.md`, `backend-local-dev-server.md` | Un solo arranque para backend y Next.js; no se copiaron variables de Amplify. Se comprobó el origen del servidor con una petición OPTIONS. |
+| `backend-auth-data-api.md` | Se comprobaron la descripción OpenAPI y la respuesta a una tabla inexistente sin crear tablas ni usar acceso administrativo. |
+| `backend-local-commands.md`, `backend-troubleshooting-stack.md` | Se consultó el estado por servicio, se hizo una consulta SQL de solo lectura y se verificó el apagado sin borrar datos. |
+
+### Estado inicial y entorno
+
+`git status --short --branch` mostró cambios previos en `.gitignore`,
+`package.json`, `bun.lock` y un `amplify.jsonc` sin rastrear. La configuración
+no era el marcador descrito en la evidencia histórica. Los cuatro SDK
+`@aws-amplifygen3/{auth-js,backend-client-js,db-js,postgrest-js}` 1.0.0 y
+`@aws-amplifygen3/adapter-nextjs` 1.1.1 ya estaban declarados y resueltos.
+No se añadieron dependencias ni otro lockfile en esta validación.
+
+Windows, Node 24.13.1, Bun 1.3.4, TypeScript 5.9.3, AWS CLI 2.44.8.
+`docker desktop status` mostró `stopped`, pero `docker version` y `docker info`
+confirmaron que el motor Linux de Docker Desktop 29.6.1 respondía. Fue
+necesario acceder al motor y a la caché de Bun fuera del sandbox.
+
+### Pruebas durante la ejecución
+
+`aws amplifygen3 local run` verificó la imagen y arrancó Next.js mediante
+`bun run dev --hostname localhost`. Docker mostró puertos publicados solo
+en loopback. Se usaron las direcciones de la CLI, no puertos fijos en la app.
+
+| Servicio | Resultado observado | Límite |
+| --- | --- | --- |
+| Gateway y PostgreSQL | `aws amplifygen3 local status`: ambos `healthy`. `aws amplifygen3 local db query "SELECT 1 AS health_check"` devolvió `[{"health_check":"1"}]`. | Conexión y ejecución SQL reales; sin tablas de negocio. |
+| Auth | `healthy`; GET `/auth/get-session` HTTP 200 sin sesión. OPTIONS HTTP 200 con el origen de Next.js permitido. | Sin registro, inicio de sesión ni recuperación de cuenta. |
+| Data API | GET `/rest/` HTTP 200 con OpenAPI; tabla inexistente HTTP 404, `PGRST205`. | Sin CRUD de dominio ni pruebas RLS. |
+| Consola y Mailpit | Ambas interfaces devolvieron HTML con HTTP 200. Mailpit figuró como `running`. | Sin operaciones administrativas ni envío de correo. |
+| Next.js | GET `/` HTTP 200 con EchoWeave, sin título de muestra ni `analysisInput`. | Sin integración funcional de la UI con Auth o datos. |
+
+`aws amplifygen3 local stop` salió con código 0; el estado posterior indicó
+backend y correo detenidos. Windows requirió cerrar por separado el árbol de
+Bun verificado de esta ejecución; el proceso de `local run` terminó con código
+1 por ese cierre. Se comprobaron libres los puertos de los servicios.
+
+### Comprobaciones posteriores
+
+- `bun install --frozen-lockfile`: 456 paquetes instalados tras resolver el
+  acceso a la caché; el hash de `bun.lock` no cambió.
+- `bun run check` con el indicador de mock activo: ESLint y TypeScript sin
+  errores, 26/26 pruebas Vitest en dos archivos y build correcto de cuatro
+  rutas estáticas y tres dinámicas de la aplicación.
+- `bun run test:e2e` con `PLAYWRIGHT_CHANNEL=msedge`: 1/1. Con Amplify
+  detenido y sin perfil AWS, Playwright arrancó el servidor independiente,
+  comprobó la muestra en la portada y la separación de `/demo`.
+- `bunx @aws-amplifygen3/adapter-nextjs`: salida 0, manifiesto, archivos
+  estáticos y servidor en `.amplify/`. En 108 archivos de `.amplify/static`
+  y `.next/server/app` no se hallaron los marcadores de la muestra buscados
+  ni la contraseña local de PostgreSQL.
+- `git check-ignore --no-index`: 31 exclusiones y 8 rutas versionables
+  correctas. El análisis de patrones y la comparación con la contraseña
+  local no detectaron coincidencias en los archivos candidatos a Git.
+  No es una garantía frente a todos los formatos de secreto.
+
+No se ejecutaron operaciones de Terraform, aprovisionamiento, despliegue,
+commit ni push. No hubo migraciones de dominio. Véase la
+[guía reproducible](../aws/local-development.md).
+
+---
+
+## Evidencia histórica: arranque del frontend antes de Gen 3
+
+Lo que sigue corresponde a la fase anterior, no al estado actual.
+
+### Alcance y procedencia
 
 Arranque local de la sección 3 de [INICIO_CODEX](../equipo/INICIO_CODEX.md).
 El [registro existente](aws-amplify-skill.json) identifica Codex y
@@ -10,7 +86,7 @@ También se consultaron las referencias incluidas `references/getting-started.md
 y `references/core-app.md`. La comprobación local `aws --version` indicó
 AWS CLI 2.44.8. No se consultaron identidades ni recursos de AWS.
 
-## Decisiones aplicadas
+### Decisiones aplicadas
 
 | Orientación de la habilidad | Cambio o decisión verificable |
 | --- | --- |
@@ -19,7 +95,7 @@ AWS CLI 2.44.8. No se consultaron identidades ni recursos de AWS.
 | Separar la compilación de la aplicación del adaptador de alojamiento | `build` ejecuta `next build`. No se instaló el adaptador ni se habilitaron `cacheComponents` o `partialPrefetching`. El build local usa tipografías del sistema. |
 | Mantener salidas generadas y secretos fuera de Git y de los componentes cliente | [.gitignore](../../.gitignore) excluye `.amplify/`, `.secrets/`, `amplify.local.json` y variables locales. [El módulo de muestra](../../src/server/mock-progress.ts) se limita al servidor y exige desarrollo más activación explícita. |
 
-## Comprobaciones locales
+### Comprobaciones locales
 
 Entorno Windows con Node 24.13.1 y Bun 1.3.4. Los resultados resumen las
 ejecuciones finales. El entorno restringido denegó inicialmente la lectura
