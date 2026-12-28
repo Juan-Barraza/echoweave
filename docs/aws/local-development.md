@@ -106,11 +106,12 @@ marcha, verifica primero el historial en otra terminal.
 aws amplifygen3 local migration list
 ```
 
-Para un cambio nuevo crea un archivo con una descripción distinta. El
-siguiente comando **ya se ejecutó** para generar la primera migración.
+Para un cambio nuevo crea un archivo con una descripción distinta. Los
+siguientes comandos **ya se ejecutaron** y no forman parte de la validación.
 
 ```sh
 aws amplifygen3 local migration create --description "create capsule core"
+aws amplifygen3 local migration create --description "create contributions versions and media uploads"
 ```
 
 Completa el SQL antes del siguiente arranque o aplicación. Incluye políticas,
@@ -131,8 +132,16 @@ aws amplifygen3 local gen-types --output-file src/server/db.types.ts
 ```
 
 Espera cero pendientes, sin divergencias, y una lista de errores vacía.
-La advertencia `no_api_grant` de `public.invitations` es intencional.
-Las tres tablas deben tener RLS activo. Solo hay dos políticas de lectura.
+Las advertencias `no_api_grant` de `public.invitations` y `public.media_uploads`
+son intencionales. Para la 002 espera dos archivos aplicados, seis tablas
+con RLS activo y cuatro políticas de lectura. Comprueba los permisos
+de columna además de los de tabla.
+
+```sh
+aws amplifygen3 local db query "SELECT grantee, table_name, privilege_type, column_name FROM information_schema.column_privileges WHERE table_schema='public' AND grantee IN ('anon','authenticated','service_role') ORDER BY 1,2,3,4"
+aws amplifygen3 local db query "SELECT conrelid::regclass, convalidated, pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace='public'::regnamespace"
+```
+
 Revisa el diff de tipos tras regenerarlos. Los tipos no reflejan todos los
 `CHECK` ni los privilegios de columna. Mantén los esquemas Zod de v1.
 
@@ -143,6 +152,7 @@ Con el backend activo, desde la raíz, ejecuta por separado
 ```sh
 node tests/security/capsule-core.mjs
 node tests/security/service-role.mjs
+node tests/security/contributions.mjs
 ```
 
 Usa Node 24, Docker y la CLI local con la migración aplicada. El
@@ -183,6 +193,24 @@ devolvió 400 y las consultas posteriores confirmaron la reversión. El
 emulador reconoce el esquema de firma sin verificar la firma ni su alcance.
 Consulta la [evidencia de SigV4](../evidence/aws-amplify-v3.md#sigv4-local-y-service_role)
 para los controles por sesión y los límites de la prueba.
+
+### Aportes privados
+
+Ejecuta [contributions.mjs](../../tests/security/contributions.mjs) con la 002
+aplicada. El script crea A, B y C y ejecuta [contributions-integrity.sql](../../tests/security/contributions-integrity.sql)
+con sus identificadores y `ROLLBACK`. No ejecutes el archivo SQL con los
+marcadores literales. El recorrido HTTP crea dos cápsulas y usa el cliente
+SigV4 compartido para el servidor y sesiones separadas para el acceso directo.
+Dos solicitudes simultáneas compiten por la misma versión y otras dos por
+el tercer cupo. Se comprueban las filas resultantes y los contadores.
+La prueba espera el vencimiento real de una carga de prueba. No necesita S3.
+
+El resultado esperado incluye un 200 y un 400 en cada carrera, la línea
+`Contributions passed` y la eliminación de tres cuentas. La limpieza de
+esta suite incluye los aportes y medios de las identidades ficticias
+en sus cápsulas de título único. No uses los conteos globales como criterio
+de éxito si el entorno contiene otros datos. Véanse los
+[resultados observados](../evidence/aws-amplify-v3.md#aportes-privados-y-concurrencia).
 
 ## Validaciones con Amplify detenido
 

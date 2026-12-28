@@ -1,3 +1,4 @@
+import { createClient } from "@aws-amplifygen3/backend-client-js";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -58,6 +59,26 @@ export function openStack() {
     });
   }
 
+  function signedClient(onSigned = () => {}) {
+    return createClient(origin, {
+      // The SDK replaces this provider with its own placeholders on loopback.
+      awsCredentialsProvider: async () => { throw new Error("Non-local signing refused"); },
+      db: { retry: false },
+      global: {
+        fetch(input, init) {
+          const headers = new Headers(init?.headers ?? input.headers);
+          const auth = headers.get("authorization") ?? "";
+          check(auth.startsWith("AWS4-HMAC-SHA256 Credential=")
+            && auth.includes("/amplifygen3/aws4_request")
+            && auth.includes("SignedHeaders=") && /Signature=[a-f0-9]{64}$/.test(auth)
+            && headers.has("x-amz-date") && !headers.has("apikey"), "Expected SDK SigV4");
+          onSigned();
+          return request(input, init);
+        },
+      },
+    });
+  }
+
   async function signIn(name) {
     const email = `ew-${run}-${name.toLowerCase()}@example.com`;
     const password = randomBytes(32).toString("base64url");
@@ -92,14 +113,27 @@ export function openStack() {
     return data;
   }
 
-  function cleanup() {
+  function cleanup({ contributions = false } = {}) {
     // Match even a partial RPC result whose UUID never reached the caller.
     const errors = [];
     if (identities.length) {
       const ids = identities.map((id) => `'${id}'`).join(",");
       const owned = `SELECT id FROM public.capsules WHERE title = '${run}' AND organizer_id IN (${ids})`;
       try {
+        // Only the contributions test needs migration 002. Keep the original tests usable on 001.
+        const purge = contributions ? `
+          DO $cleanup$
+          DECLARE items uuid[];
+          BEGIN
+            SELECT array_agg(id) INTO items FROM public.contributions
+              WHERE capsule_id IN (${owned}) AND owner_id IN (${ids});
+            DELETE FROM public.contributions WHERE id = ANY(items);
+            DELETE FROM public.contribution_versions WHERE contribution_id = ANY(items);
+            DELETE FROM public.media_uploads WHERE capsule_id IN (${owned}) AND owner_id IN (${ids});
+          END;
+          $cleanup$;` : "";
         sql(`BEGIN;
+          ${purge}
           DELETE FROM public.invitations WHERE capsule_id IN (${owned}) AND token_hash = '${digest}';
           DELETE FROM public.memberships WHERE capsule_id IN (${owned}) AND user_id IN (${ids});
           DELETE FROM public.capsules WHERE id IN (${owned});
@@ -119,5 +153,5 @@ export function openStack() {
     console.log(`Removed ${accounts.length} local test accounts`);
   }
 
-  return { origin, run, digest, request, sql, signIn, api, cleanup };
+  return { origin, run, digest, request, sql, signIn, api, signedClient, cleanup };
 }

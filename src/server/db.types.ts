@@ -61,6 +61,102 @@ export type Database = {
           },
         ]
       }
+      contribution_versions: {
+        Row: {
+          contribution_id: string
+          created_at: string
+          share_on_open: boolean
+          text: string
+          upload_id: string | null
+          version: number
+        }
+        Insert: {
+          contribution_id: string
+          created_at?: string
+          share_on_open: boolean
+          text: string
+          upload_id?: string | null
+          version: number
+        }
+        Update: {
+          contribution_id?: string
+          created_at?: string
+          share_on_open?: boolean
+          text?: string
+          upload_id?: string | null
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contribution_versions_contribution_id_fkey"
+            columns: ["contribution_id"]
+            isOneToOne: false
+            referencedRelation: "contributions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contribution_versions_upload_id_fkey"
+            columns: ["upload_id"]
+            isOneToOne: false
+            referencedRelation: "media_uploads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      contributions: {
+        Row: {
+          capsule_id: string
+          created_at: string
+          current_version: number
+          id: string
+          kind: string
+          owner_id: string
+          slot: number
+          status: string
+          updated_at: string
+          withdrawn_at: string | null
+        }
+        Insert: {
+          capsule_id: string
+          created_at?: string
+          current_version?: number
+          id?: string
+          kind: string
+          owner_id: string
+          slot: number
+          status?: string
+          updated_at?: string
+          withdrawn_at?: string | null
+        }
+        Update: {
+          capsule_id?: string
+          created_at?: string
+          current_version?: number
+          id?: string
+          kind?: string
+          owner_id?: string
+          slot?: number
+          status?: string
+          updated_at?: string
+          withdrawn_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contributions_capsule_id_owner_id_fkey"
+            columns: ["capsule_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["capsule_id", "user_id"]
+          },
+          {
+            foreignKeyName: "contributions_current_fk"
+            columns: ["id", "current_version"]
+            isOneToOne: false
+            referencedRelation: "contribution_versions"
+            referencedColumns: ["contribution_id", "version"]
+          },
+        ]
+      }
       invitations: {
         Row: {
           capsule_id: string
@@ -96,6 +192,65 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "capsules"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      media_uploads: {
+        Row: {
+          capsule_id: string
+          created_at: string
+          declared_bytes: number
+          declared_mime: string
+          duration_seconds: number | null
+          expires_at: string
+          id: string
+          kind: string
+          object_id: string
+          owner_id: string
+          status: string
+          validated_at: string | null
+          validated_bytes: number | null
+          validated_mime: string | null
+        }
+        Insert: {
+          capsule_id: string
+          created_at?: string
+          declared_bytes: number
+          declared_mime: string
+          duration_seconds?: number | null
+          expires_at: string
+          id?: string
+          kind: string
+          object_id?: string
+          owner_id: string
+          status?: string
+          validated_at?: string | null
+          validated_bytes?: number | null
+          validated_mime?: string | null
+        }
+        Update: {
+          capsule_id?: string
+          created_at?: string
+          declared_bytes?: number
+          declared_mime?: string
+          duration_seconds?: number | null
+          expires_at?: string
+          id?: string
+          kind?: string
+          object_id?: string
+          owner_id?: string
+          status?: string
+          validated_at?: string | null
+          validated_bytes?: number | null
+          validated_mime?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "media_uploads_capsule_id_owner_id_fkey"
+            columns: ["capsule_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["capsule_id", "user_id"]
           },
         ]
       }
@@ -150,6 +305,38 @@ export type Database = {
           p_title: string
         }
         Returns: string
+      }
+      create_contribution: {
+        Args: {
+          p_capsule_id: string
+          p_kind: string
+          p_owner_id: string
+          p_share_on_open: boolean
+          p_text: string
+          p_upload_id?: string
+        }
+        Returns: {
+          id: string
+          version: number
+        }[]
+      }
+      edit_contribution: {
+        Args: {
+          p_capsule_id: string
+          p_expected_version: number
+          p_id: string
+          p_owner_id: string
+          p_share_on_open: boolean
+          p_text: string
+        }
+        Returns: {
+          id: string
+          version: number
+        }[]
+      }
+      withdraw_contribution: {
+        Args: { p_capsule_id: string; p_id: string; p_owner_id: string }
+        Returns: undefined
       }
     }
     Enums: {

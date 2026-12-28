@@ -1,7 +1,10 @@
 # Núcleo relacional de EchoWeave
 
 La [primera migración](../../migrations/20261228222101_create_capsule_core.sql)
-crea tres tablas de negocio en `public` con PostgreSQL 17 y Amplify Gen 3.
+crea cápsulas, membresías e invitaciones en `public` con PostgreSQL 17 y Amplify Gen 3.
+La [segunda migración](../../migrations/20261228233725_create_contributions_versions_and_media_uploads.sql) añade
+aportes, versiones y metadatos de carga. El número 002 indica el orden del
+archivo en el historial de Amplify.
 Auth gestiona las identidades. El contrato [v1](../equipo/CONTRATO_V1.md)
 sigue en revisión. El servidor convertirá UUID a identificadores opacos,
 `snake_case` a `camelCase` y `timestamptz` a ISO 8601 UTC. Los tipos de base
@@ -13,6 +16,11 @@ erDiagram
     AUTH_USER ||--o{ MEMBERSHIPS : participa
     CAPSULES ||--|{ MEMBERSHIPS : contiene
     CAPSULES ||--o{ INVITATIONS : emite
+    MEMBERSHIPS ||--o{ CONTRIBUTIONS : escribe
+    MEMBERSHIPS ||--o{ MEDIA_UPLOADS : registra
+    CONTRIBUTIONS ||--|{ CONTRIBUTION_VERSIONS : conserva
+    CONTRIBUTIONS o|--|| CONTRIBUTION_VERSIONS : vigente
+    MEDIA_UPLOADS o|--o{ CONTRIBUTION_VERSIONS : adjunta
     AUTH_USER {
         text id PK
     }
@@ -47,6 +55,42 @@ erDiagram
         timestamptz used_at
         timestamptz revoked_at
     }
+    CONTRIBUTIONS {
+        uuid id PK
+        uuid capsule_id FK
+        text owner_id FK
+        text kind
+        text status
+        integer current_version FK
+        smallint slot
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz withdrawn_at
+    }
+    CONTRIBUTION_VERSIONS {
+        uuid contribution_id PK,FK
+        integer version PK
+        text text
+        boolean share_on_open
+        uuid upload_id FK
+        timestamptz created_at
+    }
+    MEDIA_UPLOADS {
+        uuid id PK
+        uuid capsule_id FK
+        text owner_id FK
+        uuid object_id UK
+        text kind
+        text declared_mime
+        integer declared_bytes
+        text status
+        text validated_mime
+        integer validated_bytes
+        numeric duration_seconds
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz validated_at
+    }
 ```
 
 ## Integridad y ciclo de vida
@@ -59,8 +103,8 @@ erDiagram
   requieren contenido. La versión de la instantánea, si existe, está entre
   1 y la versión actual. Solo `OPENED` y `ARCHIVED` tienen fecha de apertura,
   solo `ARCHIVED` tiene fecha de archivo. Ambas siguen el orden temporal.
-  Un trigger actualiza únicamente `capsules.updated_at`. El servidor decide
-  cuándo incrementar la versión. `MANUAL` es un modo de revelación.
+  Un trigger actualiza `capsules.updated_at`. Las mutaciones de aportes
+  incrementan la versión. `MANUAL` es un modo de revelación.
 - La PK de membresía impide duplicar una persona en una cápsula. La FK
   inversa `capsules(id, organizer_id) → memberships(capsule_id, user_id)`
   se comprueba al confirmar la transacción. Un trigger exige que esa fila
@@ -78,6 +122,60 @@ erDiagram
   enlace una vez. Uso y revocación son terminales y excluyentes. El consumo
   debe ocurrir antes de caducar. No se reutiliza el registro.
 
+## Aportes privados y versiones
+
+La FK `(capsule_id, owner_id)` enlaza cada aporte y carga con una membresía.
+El servidor verifica la sesión y extrae el identificador del autor. Jamás
+debe reenviar la identidad solicitada por un navegador. Las RPC de servidor
+se ejecutan con `SECURITY INVOKER` y `search_path` vacío.
+
+| Operación | Garantía transaccional |
+| --- | --- |
+| `create_contribution` | Exige membresía activa y cápsula en `DRAFT` o `COLLECTING`. Asigna cupo, crea identidad y versión 1 y devuelve una fila con `id` y `version`. |
+| `edit_contribution` | Condiciona el cambio al autor, cápsula, aporte activo y versión esperada. Conserva el medio, añade la siguiente versión y devuelve `id` y `version`. |
+| `withdraw_contribution` | Marca `WITHDRAWN` y la fecha, incluso tras cierre o revocación, para que el autor verificado pueda retirar su propio material. No reabre la cápsula ni concede lectura. |
+
+El texto es obligatorio en los tres tipos. Se excluyen cadenas de espacios
+en blanco y se cuentan hasta 4000 unidades UTF-16 como en Zod.
+`share_on_open` requiere una decisión explícita en cada versión. Los
+futuros fragmentos deben usar la FK compuesta `(contribution_id, version)`.
+La referencia desde `(id, current_version)` se comprueba al confirmar. El
+trigger exige inicio en 1, avance unitario y predecesor existente. Impide
+sobrescribir la historia y borrar versiones mientras exista su aporte.
+Ningún rol de la aplicación puede borrar físicamente estas filas.
+
+### Concurrencia y progreso
+
+- Se bloquean las filas de cápsula y membresía antes de asignar una de
+  tres posiciones. La clave única parcial impide que dos aportes activos
+  del mismo autor y cápsula ocupen la misma posición, incluso bajo carrera.
+  V1 fija tres aportes por autor y cápsula sin precisar el efecto de las
+  bajas. La decisión de esta fase es contar solo activos. La retirada
+  libera la posición y conserva la historia. El límite no controla el
+  consumo acumulado de almacenamiento.
+- El cambio condicional de versión de aporte admite un único ganador.
+  Crear, editar o retirar incrementa `capsules.version` una vez, sin cambiar
+  `snapshot_version`. Una escritura fallida revierte también progreso y
+  versiones. La apertura futura debe comparar y cambiar estado y versión
+  en la misma escritura. Los trabajos deben volver a verificar la versión
+  y las bajas antes de publicar un resultado.
+- `has_submitted` refleja si queda algún aporte activo del autor. El
+  progreso cuenta membresías activas con esa marca. La revocación oculta
+  las filas y excluye a la persona del progreso, sin retirar su historial.
+
+### Cargas privadas
+
+`object_id` es un UUID opaco independiente del nombre de archivo. Solo se
+guardan metadatos. Las declaraciones admiten JPEG, PNG o WebP hasta
+5 000 000 bytes y WAV hasta 2 000 000 bytes, siempre con tamaño positivo.
+El servidor registra primero `PENDING`. El resultado terminal es
+`REJECTED` o `VALIDATED`. La validación exige tamaño y MIME medidos
+coincidentes con lo declarado, fecha anterior al vencimiento y, para
+audio, duración positiva de hasta 60 segundos. El esquema no inspecciona
+bytes. En una primera asociación se verifica también autor, cápsula,
+tipo y vigencia. Una edición posterior conserva esa asociación aunque
+expire la ventana de carga. `TEXT` nunca lleva un medio.
+
 ## Índices
 
 | Clave | Consulta o garantía |
@@ -88,6 +186,11 @@ erDiagram
 | Membresías por usuario, revocación y cápsula | Buscar las activas del usuario y comprobar referencias a Auth incluso tras una baja |
 | Hash único de invitación | Resolver una aceptación y evitar duplicados |
 | Invitaciones por cápsula y vencimiento | Consultar emisiones por cápsula y rango de caducidad |
+| Aportes por cápsula, autor y fecha | Historial por persona y FK de membresía |
+| Cupo único por cápsula, autor y posición activa | Límite concurrente de tres |
+| PK de versión y referencia de carga no nula | Resolver la versión exacta y localizar referencias a un objeto |
+| PK de aporte y carga, UUID de objeto único | Identidad estable sin nombres de archivo |
+| Cargas por membresía y vencimiento de pendientes | Consultar propietario y localizar futuras limpiezas |
 
 La PK de membresía y la comprobación del organizador ya garantizan su
 unicidad. No se necesita otro índice parcial para ese rol.
@@ -100,7 +203,7 @@ unicidad. No se necesita otro índice parcial para ese rol.
 | `authenticated` | Leer las propias con membresía activa | Leer solo la propia activa | Nada | No |
 | `service_role` | Leer, insertar y actualizar campos de negocio | Leer, insertar y actualizar nombre, envío o baja | Leer, insertar y marcar uso o baja | Sí |
 
-Las lecturas permitidas incluyen todas las columnas de la fila, incluido
+En las tablas de la 001, las lecturas permitidas incluyen todas las columnas de la fila, incluido
 `organizer_id`. La política de membresías compara directamente con
 `(select auth.uid())`. La de cápsulas consulta esas membresías. No hay
 dependencia inversa en RLS. Las invitaciones quedan con denegación por
@@ -109,6 +212,21 @@ Las funciones se ejecutan con permisos del invocador y ruta de búsqueda fija.
 `service_role` omite RLS. Sus credenciales y la conexión administrativa
 pertenecen exclusivamente al servidor. Cada operación debe comprobar sesión,
 pertenencia, rol, estado y alcance antes de usar privilegios.
+
+| Actor | Aportes | Versiones | Cargas | RPC de aportes |
+| --- | --- | --- | --- | --- |
+| `PUBLIC` y `anon` | Nada | Nada | Nada | No |
+| `authenticated` | Propios activos con membresía activa | Solo la vigente de esos aportes | Nada | No |
+| `service_role` | Lectura, alta y cambio de estado o versión | Lectura e inserción | Lectura, alta y resultado de validación | Sí |
+
+La política de versiones consulta los aportes visibles, que consultan
+membresías. El organizador carece de privilegios especiales. El autor solo
+puede seleccionar `id, capsule_id, owner_id, kind, current_version` y
+`contribution_id, version, text, share_on_open` respectivamente. Solicitar
+todas las columnas puede dar 403. No hay permiso de lectura de `upload_id`,
+claves de objeto o información de procesamiento. Compartir al abrir requiere
+una proyección futura autorizada, sin ampliar la lectura directa.
+Los triggers aplican integridad también a las escrituras del rol de servidor.
 
 ## Pendiente en servicios
 
@@ -119,8 +237,16 @@ pertenencia, rol, estado y alcance antes de usar privilegios.
   vigencia. Al aceptar, bloquear la cápsula, comprobar cupo y estado, actualizar
   por digest solo si sigue libre y vigente con `RETURNING` y crear la membresía
   en la misma transacción. Sin fila devuelta, rechazar la aceptación.
-- Contar personas activas, limitar a tres aportes por autor y cápsula y
-  mantener `has_submitted` desde el servidor. No se modelan aportes aquí.
+- Adaptar a HTTP v1 la fila devuelta por cada RPC y los errores internos.
+  Verificar autorización antes de distinguir 409 por versión y 429 por cupo.
+  No reenviar errores SQL ni registros internos al cliente.
+- En S3 privado, generar una clave nueva para cuarentena, inspeccionar
+  bytes reales, formato WAV PCM mono 16 kHz de 16 bits y duración, aprobar
+  una clave final protegida y autorizar cada lectura y firma temporal.
+- Al retirar, invalidar proyecciones y referencias de `fragments`, impedir
+  nuevas firmas y coordinar `processing_jobs` y `cleanup-contribution`.
+  Resolver retención y purga de originales y derivados con reintentos,
+  comprobando otras referencias antes de borrar objetos compartidos.
 - Condicionar la apertura al organizador, estado y versión esperada, fijar
   la instantánea y evitar trabajos duplicados. Revisar bajas antes de publicar.
   La base valida la forma de cada estado, el servicio validará las transiciones.
@@ -131,7 +257,7 @@ pertenencia, rol, estado y alcance antes de usar privilegios.
 
 ## Validación local
 
-En PostgreSQL 17.12 se comprobó el historial sin divergencias, 25 columnas,
+Para la migración 001 en PostgreSQL 17.12 se comprobaron 25 columnas,
 3 PK, 5 FK, 14 restricciones `CHECK` y una clave única de digest. El catálogo
 confirmó siete índices, tres triggers activos y cuatro funciones
 `SECURITY INVOKER`. El lint de nivel error devolvió `[]`. La advertencia
@@ -159,3 +285,6 @@ de invitaciones vencidas, revocadas o ya consumidas. La preparación de datos
 usó una conexión administrativa. Una [prueba independiente de SigV4](../evidence/aws-amplify-v3.md#sigv4-local-y-service_role)
 validó la RPC y los permisos de servidor por la Data API local. La aceptación
 concurrente de enlaces queda pendiente para la capa de servicios.
+
+La [evidencia de la 002](../evidence/aws-amplify-v3.md#aportes-privados-y-concurrencia)
+detalla los permisos efectivos, el historial, las bajas y las dos carreras.
