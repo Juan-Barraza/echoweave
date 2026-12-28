@@ -48,7 +48,8 @@ Mailpit y el script `dev` de Bun, registra el origen local de Next.js e
 inyecta `AMPLIFY_BACKEND_URL` y `AMPLIFY_BACKEND_PUBLISHABLE_KEY` en su proceso.
 No las definas en la terminal ni en archivos de entorno: los valores heredados
 pueden prevalecer sobre los locales. No hace falta configurar el navegador.
-El arranque aplica migraciones pendientes; en esta validación no había SQL.
+El arranque aplica las migraciones pendientes, incluso un archivo que solo
+contenga comentarios. Antes de reiniciar, revisa los archivos de `migrations/`.
 
 ## Verificar y detener
 
@@ -85,7 +86,8 @@ los procesos Node o Bun del equipo.
 | --- | --- | --- |
 | `amplify.jsonc`, `package.json`, `bun.lock` | Configuración común, adaptador y SDK Gen 3 | Sí |
 | `.env.example` | Ejemplo de activación del mock | Sí |
-| `migrations/*.sql` | Futuras migraciones; carpeta vacía en esta fase | Sí, sin marcadores |
+| `migrations/*.sql` | Historial SQL del proyecto | Sí, sin marcadores |
+| `src/server/db.types.ts` | Tipos generados del esquema `public` | Sí, solo para servidor |
 | `amplify.local.json` | Proyecto, puertos, direcciones y estado local de la CLI | No |
 | `.secrets/` | Incluye la contraseña local de PostgreSQL | No |
 | `.env.local`, `node_modules/`, `.next/`, `test-results/` | Ajustes privados, dependencias, compilación y pruebas | No |
@@ -93,6 +95,67 @@ los procesos Node o Bun del equipo.
 
 No copies el estado ni las credenciales entre checkouts. Los contenedores
 y el volumen de datos son locales a Docker, no archivos para Git.
+
+## Migraciones de PostgreSQL
+
+Consulta el [modelo y la autorización](../architecture/database.md). Al
+incorporarte al proyecto, usa los archivos existentes. Con el backend en
+marcha, verifica primero el historial en otra terminal.
+
+```sh
+aws amplifygen3 local migration list
+```
+
+Para un cambio nuevo crea un archivo con una descripción distinta. El
+siguiente comando **ya se ejecutó** para generar la primera migración.
+
+```sh
+aws amplifygen3 local migration create --description "create capsule core"
+```
+
+Completa el SQL antes del siguiente arranque o aplicación. Incluye políticas,
+RLS y permisos en el mismo archivo. Amplify aplica por orden de nombre y
+ejecuta cada archivo en una transacción. No incluyas un `COMMIT` propio.
+Revisa todos los pendientes, porque `apply` aplica el conjunto completo.
+No edites una migración aplicada. Si hay divergencias de checksum, comprueba
+la copia original y prepara cualquier corrección en un archivo nuevo.
+
+```sh
+aws amplifygen3 local migration apply
+aws amplifygen3 local migration list
+aws amplifygen3 local db lint --level error
+aws amplifygen3 local db query "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+aws amplifygen3 local db query "SELECT tablename, policyname, roles, cmd, qual FROM pg_policies WHERE schemaname = 'public'"
+aws amplifygen3 local db query "SELECT tablename, indexdef FROM pg_indexes WHERE schemaname = 'public'"
+aws amplifygen3 local gen-types --output-file src/server/db.types.ts
+```
+
+Espera cero pendientes, sin divergencias, y una lista de errores vacía.
+La advertencia `no_api_grant` de `public.invitations` es intencional.
+Las tres tablas deben tener RLS activo. Solo hay dos políticas de lectura.
+Revisa el diff de tipos tras regenerarlos. Los tipos no reflejan todos los
+`CHECK` ni los privilegios de columna. Mantén los esquemas Zod de v1.
+
+## Prueba local de autorización
+
+Con el backend activo, desde la raíz, ejecuta por separado
+
+```sh
+node tests/security/capsule-core.mjs
+```
+
+Requiere Node 24, Docker y la CLI local. El script toma el destino y la
+clave publicable de `local status`, comprueba que el destino sea de bucle
+local y crea tres usuarios ficticios con contraseñas aleatorias por entrada
+estándar. No requiere archivos de entorno. Evita interrumpirlo durante
+la ejecución para que termine la limpieza de sus datos y cuentas.
+
+El script prepara filas por SQL y ejecuta [pruebas de integridad](../../tests/security/capsule-integrity.sql)
+con reversión. Comprueba el acceso por HTTP con tres sesiones independientes
+y una petición anónima por tabla. El rol administrativo de `local db query`
+omite RLS, así que ver filas mediante SQL no verifica el acceso del cliente.
+Las pruebas requieren el entorno local y quedan fuera de Vitest y de
+`bun run check`. Consulta la [matriz y los resultados](../architecture/database.md#validación-local).
 
 ## Validaciones con Amplify detenido
 
