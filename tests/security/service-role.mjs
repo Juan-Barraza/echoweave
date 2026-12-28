@@ -1,26 +1,9 @@
 // Node 24 only. No default AWS credential chain, no deployed endpoints.
-import { createClient } from "@aws-amplifygen3/backend-client-js";
 import { check, openStack } from "./local-stack.mjs";
 
-const { origin, run, digest, request, signIn, api, cleanup } = openStack();
+const { run, digest, signedClient, signIn, api, cleanup } = openStack();
 let signedRequests = 0;
-const service = createClient(origin, {
-  // The SDK replaces this provider with its own placeholders on loopback.
-  awsCredentialsProvider: async () => { throw new Error("Non-local signing refused"); },
-  db: { retry: false },
-  global: {
-    fetch(input, init) {
-      const headers = new Headers(init?.headers ?? input.headers);
-      const auth = headers.get("authorization") ?? "";
-      check(auth.startsWith("AWS4-HMAC-SHA256 Credential=")
-        && auth.includes("/amplifygen3/aws4_request")
-        && auth.includes("SignedHeaders=") && /Signature=[a-f0-9]{64}$/.test(auth)
-        && headers.has("x-amz-date") && !headers.has("apikey"), "Expected SDK SigV4");
-      signedRequests++;
-      return request(input, init);
-    },
-  },
-});
+const service = signedClient(() => { signedRequests++; });
 
 async function signed(label, query, expected = 200, code) {
   const before = signedRequests;

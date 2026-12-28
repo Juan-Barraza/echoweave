@@ -1,5 +1,81 @@
 # AWS Agent Toolkit y EchoWeave · 28 de diciembre de 2026
 
+## Aportes privados y concurrencia
+
+Rama `infra/juan-contributions`, PostgreSQL 17.12, Node 24.13.1, Bun 1.3.4 y
+SDK de backend 1.0.0. Se confirmó `aws-amplify` v3 mediante AWS Agent Toolkit
+y se consultaron `backend-migrations-create.md`, `backend-auth-grants-rls.md`,
+`backend-sdk-admin.md` y `backend-migrations-seed-types.md`. El punto de
+partida era la 001 aplicada sin divergencias y con permiso de servidor para
+actualizar `capsules.version` y `memberships.has_submitted`.
+
+### Aplicación local
+
+- `aws amplifygen3 local migration create --description "create contributions versions and media uploads"`
+  generó la [migración 002](../../migrations/20261228233725_create_contributions_versions_and_media_uploads.sql).
+- Se concatenó el SQL pendiente y la [prueba de integridad](../../tests/security/contributions-integrity.sql)
+  en una única transacción temporal con dos cuentas ficticias. Se ejecutó
+  mediante `aws amplifygen3 local db query --file` con `--all-results`.
+  Las 38 sentencias terminaron con el bloque de pruebas y `ROLLBACK`. Se
+  eliminaron la copia temporal y ambas cuentas.
+- `aws amplifygen3 local migration apply` aplicó una y omitió la 001.
+  `local migration list` mostró dos aplicadas sin pendientes ni divergencias.
+  `local db lint --level error` devolvió `[]`. Los avisos `no_api_grant`
+  para invitaciones y cargas son intencionales. `local gen-types --output-file src/server/db.types.ts`
+  generó las seis tablas y las cuatro RPC de servidor.
+- Los catálogos confirmaron para la 002 tres PK, cinco FK, doce `CHECK`,
+  un UUID de objeto único, nueve índices, cinco triggers habilitados y
+  siete funciones invocadoras con ruta fija. Las tres tablas tienen RLS.
+  Se comprobaron los privilegios de tabla, columna y ejecución. Solo las
+  dos políticas de lectura de aporte propio y versión vigente dan acceso
+  de cliente. El rol de servidor carece de borrado en las tres tablas y
+  de actualización de versiones históricas.
+
+### Resultados de la Data API local
+
+`node tests/security/contributions.mjs` pasó con 113 envíos SigV4 en el
+recorrido final y controles separados de Auth para A, B, C y anónimo.
+Las consultas posteriores a los fallos se hicieron antes de la limpieza.
+
+| Caso | Respuesta y comprobación |
+| --- | --- |
+| Alta y edición de texto | 200 en ambas. Versiones 1 y 2 con textos y decisiones de compartir independientes. |
+| A organizador y C ajeno leen el aporte de B | 200 con cero filas de identidad y contenido. B tampoco vio el de A. |
+| B consulta su aporte | 200 con una identidad y una sola versión, la vigente. |
+| Anónimo | 401 con `42501` en las tres tablas. |
+| B pide metadatos, `upload_id`, escrituras o cualquiera de las tres RPC | 403 con `42501`. |
+| Servidor intenta cambiar propietario, sobrescribir historial o borrar filas | 403 con `42501`. |
+| Versión antigua, autor o cápsula incorrectos al editar | 400 con `P0001`. No cambia la versión. |
+| Texto inválido, declaración incompatible, tipo incorrecto, carga ausente, pendiente, rechazada, vencida o ajena | 400 con `23514`. Se comprobó también otra cápsula del mismo autor y el vencimiento real de una carga previamente validada. |
+| Edición de foto | 200. Las dos versiones retuvieron la misma carga. |
+| Dos ediciones independientes sobre versión 2 | 200 y 400 `P0001`. Quedaron tres versiones y la cápsula avanzó una vez. |
+| Dos altas independientes con dos posiciones ocupadas | 400 `23514` y 200. Quedaron tres activos. Un cuarto intento volvió a fallar. |
+| Retirada | 204. El aporte dejó de ser visible, el servidor conservó su historial y se pudo reutilizar la posición. |
+| Cierre | Altas y ediciones denegadas con 400 en `PROCESSING`, `OPENED` y `ARCHIVED`. Dos retiradas posteriores llevaron la cápsula de 11 a 13 conservando la instantánea 11. Solo la última apagó la marca de envío de B. |
+| Revocación de B en la segunda cápsula | La misma sesión pasó de una fila a cero. Alta y edición devolvieron 400. |
+
+Las dos carreras usaron `Promise.all` con dos instancias del SDK, sin
+reintentos. Se comprobó el resultado persistido. No se midieron tiempos de
+espera de los bloqueos ni rendimiento bajo carga. El código 400 es interno
+de la Data API. El adaptador HTTP v1 aún debe traducir conflictos y cuotas.
+El SQL con reversión comprobó además la FK diferida, el salto de versiones,
+inmutabilidad, límites de texto Unicode, duración del audio y consistencia
+de los metadatos. Las cargas son datos ficticios, sin validación de bytes
+ni objetos S3. Las pruebas no cubren IAM, trabajos ni limpieza de derivados.
+
+### Regresión
+
+`node tests/security/capsule-core.mjs` pasó junto con su SQL de integridad.
+`node tests/security/service-role.mjs` pasó con 14 solicitudes firmadas.
+Las tres suites retiraron sus cuentas y filas temporales en `finally`.
+`bun run test` aprobó 26 de 26 pruebas. `bun run check` terminó con código
+0 tras ESLint, TypeScript, Vitest y la compilación de las siete rutas.
+`bun run test:e2e` con Edge pasó 1/1 en una copia temporal aislada
+del frontend que se retiró al terminar. La
+[guía local](../aws/local-development.md#aportes-privados) explica cómo repetir la validación.
+
+---
+
 ## SigV4 local y service_role
 
 Rama `infra/juan-platform`, migración `20261228222101_create_capsule_core`
