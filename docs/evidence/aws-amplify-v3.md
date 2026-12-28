@@ -1,5 +1,81 @@
 # AWS Agent Toolkit y EchoWeave · 28 de diciembre de 2026
 
+## SigV4 local y service_role
+
+Rama `infra/juan-platform`, migración `20261228222101_create_capsule_core`
+aplicada sin divergencias. Se comprobó la habilidad instalada con
+`aws agent-toolkit list-installed-skills --agent codex`. Se consultaron las
+referencias de `aws-amplify` v3 `backend-sdk-admin.md`, `backend-sdk-client.md`
+y `backend-auth-data-api.md`, los tipos y el transporte del SDK instalado y
+la [guía de roles de Amplify](https://docs.aws.amazon.com/amplify/latest/userguide/backend-keys.html).
+
+Con Node 24.13.1 y Bun 1.3.4, desde la raíz y con el entorno ya activo,
+se ejecutaron las siguientes comprobaciones.
+
+```sh
+aws amplifygen3 local status --query data.services --output json
+aws amplifygen3 local migration list
+node tests/security/service-role.mjs
+node tests/security/capsule-core.mjs
+bun run test
+bun run check
+```
+
+El [test de servidor](../../tests/security/service-role.mjs) usa
+`@aws-amplifygen3/backend-client-js` 1.0.0. El destino procede de
+`amplify.local.json` y se valida antes de llamar a la CLI. Se comprueba la
+coincidencia con el estado del backend y se bloquea cualquier cambio de
+origen o redirección. Se probaron por separado tres destinos de loopback
+válidos y seis entradas inválidas sin enviar tráfico de prueba al exterior.
+
+El cliente de servidor usa el proveedor ficticio integrado para loopback.
+El proveedor explícito falla si se invoca. La CLI local se ejecuta sin
+perfiles heredados, archivos de credenciales ni metadatos de instancia.
+Se desactivaron los reintentos de la Data API privilegiada. Antes de cada
+envío, el transporte comprueba el esquema AWS4-HMAC-SHA256, el alcance
+de servicio, los encabezados firmados, el formato de firma, la fecha y la
+ausencia de clave publicable. Los valores de autenticación no se registran.
+
+### Resultados observados
+
+| Actor y operación | HTTP | Resultado comprobado |
+| --- | --- | --- |
+| Servidor, POST RPC `create_capsule_with_organizer` | 200 | UUID nuevo |
+| Servidor, GET cápsula y membresías | 200, 200 | Una cápsula `DRAFT` versión 1 de A y exactamente una membresía `ORGANIZER` activa de A |
+| Servidor, POST y GET invitación | 201, 200 | Una fila con el digest generado en memoria |
+| Anónimo y A, GET invitación | 401, 403 | Ambos con `42501` |
+| A y C, GET cápsula | 200, 200 | A leyó una fila y C ninguna |
+| C, POST RPC con argumentos válidos | 403 | `42501` |
+| Servidor, DELETE en cada una de las tres tablas | 403 en las tres | `42501` y tres GET posteriores con 200 y una fila cada uno |
+| Servidor, POST RPC con nombre en blanco | 400 | `23514` al insertar la membresía |
+| Servidor, GET cápsulas y membresías de C tras el fallo | 200, 200 | Cero filas en ambas lecturas antes de la limpieza |
+
+**Ejecución final aprobada.** Las 14 solicitudes privilegiadas pasaron por
+el transporte firmado. Las cinco solicitudes de control usaron la clave
+publicable sola o con la sesión de A o C. Solo la limpieza de esta prueba
+utilizó SQL administrativo. El bloque `finally` retiró las dos cuentas
+y los datos de la ejecución.
+
+**Diagnóstico de la primera ejecución.** La aserción inicial esperaba
+409 con `WRITE_CONFLICT` para la RPC inválida. La API devolvió 400 con
+`23514` por la restricción `CHECK`. Se corrigió la aserción y se repitió
+todo el recorrido. La primera ejecución también retiró sus dos cuentas.
+Sin fallos ni bloqueos pendientes en los casos solicitados.
+
+**Regresión.** La prueba de cápsulas, integridad y RLS pasó y retiró sus
+tres usuarios. Vitest pasó 26/26. `bun run check` completó ESLint, tipos,
+Vitest y build. `bun run test:e2e` con `PLAYWRIGHT_CHANNEL=msedge` pasó 1/1
+en una copia temporal del frontend para mantener activo el servidor original.
+
+**Límite.** El SDK genera las firmas en Node. El gateway local reconoce la
+solicitud firmada, pero no autentica criptográficamente su firma ni valida
+su alcance. El resultado acredita los permisos de PostgreSQL y el flujo local.
+No acredita IAM ni la autorización de un entorno desplegado. `service_role`
+omite RLS y debe quedar en el servidor con autorización de negocio previa.
+Véase la [guía de ejecución](../aws/local-development.md#acceso-de-servidor-por-sigv4).
+
+---
+
 ## Validación fullstack local · infra/juan-platform
 
 Se verificó el registro con `aws agent-toolkit list-installed-skills --agent codex`

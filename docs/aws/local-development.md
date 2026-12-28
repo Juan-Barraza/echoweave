@@ -48,7 +48,8 @@ Mailpit y el script `dev` de Bun, registra el origen local de Next.js e
 inyecta `AMPLIFY_BACKEND_URL` y `AMPLIFY_BACKEND_PUBLISHABLE_KEY` en su proceso.
 No las definas en la terminal ni en archivos de entorno: los valores heredados
 pueden prevalecer sobre los locales. No hace falta configurar el navegador.
-El arranque aplica migraciones pendientes; en esta validación no había SQL.
+El arranque aplica las migraciones pendientes, incluso un archivo que solo
+contenga comentarios. Antes de reiniciar, revisa los archivos de `migrations/`.
 
 ## Verificar y detener
 
@@ -85,7 +86,8 @@ los procesos Node o Bun del equipo.
 | --- | --- | --- |
 | `amplify.jsonc`, `package.json`, `bun.lock` | Configuración común, adaptador y SDK Gen 3 | Sí |
 | `.env.example` | Ejemplo de activación del mock | Sí |
-| `migrations/*.sql` | Futuras migraciones; carpeta vacía en esta fase | Sí, sin marcadores |
+| `migrations/*.sql` | Historial SQL del proyecto | Sí, sin marcadores |
+| `src/server/db.types.ts` | Tipos generados del esquema `public` | Sí, solo para servidor |
 | `amplify.local.json` | Proyecto, puertos, direcciones y estado local de la CLI | No |
 | `.secrets/` | Incluye la contraseña local de PostgreSQL | No |
 | `.env.local`, `node_modules/`, `.next/`, `test-results/` | Ajustes privados, dependencias, compilación y pruebas | No |
@@ -93,6 +95,94 @@ los procesos Node o Bun del equipo.
 
 No copies el estado ni las credenciales entre checkouts. Los contenedores
 y el volumen de datos son locales a Docker, no archivos para Git.
+
+## Migraciones de PostgreSQL
+
+Consulta el [modelo y la autorización](../architecture/database.md). Al
+incorporarte al proyecto, usa los archivos existentes. Con el backend en
+marcha, verifica primero el historial en otra terminal.
+
+```sh
+aws amplifygen3 local migration list
+```
+
+Para un cambio nuevo crea un archivo con una descripción distinta. El
+siguiente comando **ya se ejecutó** para generar la primera migración.
+
+```sh
+aws amplifygen3 local migration create --description "create capsule core"
+```
+
+Completa el SQL antes del siguiente arranque o aplicación. Incluye políticas,
+RLS y permisos en el mismo archivo. Amplify aplica por orden de nombre y
+ejecuta cada archivo en una transacción. No incluyas un `COMMIT` propio.
+Revisa todos los pendientes, porque `apply` aplica el conjunto completo.
+No edites una migración aplicada. Si hay divergencias de checksum, comprueba
+la copia original y prepara cualquier corrección en un archivo nuevo.
+
+```sh
+aws amplifygen3 local migration apply
+aws amplifygen3 local migration list
+aws amplifygen3 local db lint --level error
+aws amplifygen3 local db query "SELECT relname, relrowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r'"
+aws amplifygen3 local db query "SELECT tablename, policyname, roles, cmd, qual FROM pg_policies WHERE schemaname = 'public'"
+aws amplifygen3 local db query "SELECT tablename, indexdef FROM pg_indexes WHERE schemaname = 'public'"
+aws amplifygen3 local gen-types --output-file src/server/db.types.ts
+```
+
+Espera cero pendientes, sin divergencias, y una lista de errores vacía.
+La advertencia `no_api_grant` de `public.invitations` es intencional.
+Las tres tablas deben tener RLS activo. Solo hay dos políticas de lectura.
+Revisa el diff de tipos tras regenerarlos. Los tipos no reflejan todos los
+`CHECK` ni los privilegios de columna. Mantén los esquemas Zod de v1.
+
+## Pruebas locales de autorización
+
+Con el backend activo, desde la raíz, ejecuta por separado
+
+```sh
+node tests/security/capsule-core.mjs
+node tests/security/service-role.mjs
+```
+
+Usa Node 24, Docker y la CLI local con la migración aplicada. El
+[módulo compartido](../../tests/security/local-stack.mjs) lee `local.endpoint`
+de `amplify.local.json` y lo contrasta con `local status`. Solo admite HTTP
+con puerto explícito en `localhost`, `127.0.0.1` o `[::1]`. Fija `localhost`
+a IPv4 de loopback, comprueba el origen antes de cada envío y rechaza
+redirecciones. Ejecuta sin proxy de entorno de Node y sin perfiles AWS.
+La clave publicable de `local status` se usa para Auth y clientes ordinarios.
+
+Cada ejecución crea cuentas ficticias con contraseñas aleatorias por entrada
+estándar. El bloque `finally` limpia con SQL local las filas de esa ejecución
+por título UUID, identidades y digest, y elimina por la CLI las cuentas
+creadas. Evita interrumpir el proceso. Un cierre forzado puede impedir la
+limpieza. No compartas archivos de estado ni salidas completas de la CLI.
+
+`capsule-core.mjs` prepara filas por SQL y ejecuta [pruebas de integridad](../../tests/security/capsule-integrity.sql)
+con reversión. Comprueba el acceso por HTTP con tres sesiones independientes
+y una petición anónima por tabla. El rol administrativo de `local db query`
+omite RLS, así que ver filas mediante SQL no verifica el acceso del cliente.
+Las pruebas requieren el entorno local y quedan fuera de Vitest y de
+`bun run check`. Consulta la [matriz y los resultados](../architecture/database.md#validación-local).
+
+### Acceso de servidor por SigV4
+
+[service-role.mjs](../../tests/security/service-role.mjs) usa dos sesiones y
+el SDK oficial de servidor con firma local. No requiere claves AWS. El SDK
+usa sus credenciales ficticias para loopback. El proveedor de respaldo
+lanza un error si se invoca. Cada envío privilegiado comprueba que lleva
+SigV4 y carece de `apikey`. El acceso `service_role` omite RLS y debe
+permanecer en servidor. El SQL administrativo solo interviene en la limpieza
+de esta segunda prueba.
+
+La ejecución aprobada completó 14 solicitudes firmadas. La RPC devolvió
+200 y creó una cápsula y su organizador. Insertar y leer la invitación
+devolvió 201 y 200. Los tres borrados devolvieron 403. La RPC inválida
+devolvió 400 y las consultas posteriores confirmaron la reversión. El
+emulador reconoce el esquema de firma sin verificar la firma ni su alcance.
+Consulta la [evidencia de SigV4](../evidence/aws-amplify-v3.md#sigv4-local-y-service_role)
+para los controles por sesión y los límites de la prueba.
 
 ## Validaciones con Amplify detenido
 
