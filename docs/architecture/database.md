@@ -137,7 +137,7 @@ confirmó siete índices, tres triggers activos y cuatro funciones
 `SECURITY INVOKER`. El lint de nivel error devolvió `[]`. La advertencia
 `no_api_grant` para invitaciones corresponde a la matriz anterior.
 
-La [prueba reproducible](../aws/local-development.md#prueba-local-de-autorización)
+La [prueba reproducible](../aws/local-development.md#pruebas-locales-de-autorización)
 obtuvo estos resultados mediante la Data API local.
 
 | Sesión | Cápsula de prueba | Membresías de esa cápsula | Hash de invitación |
@@ -156,6 +156,6 @@ de privilegios devolvieron el código PostgreSQL `42501`.
 Las pruebas SQL con reversión comprobaron creación indivisible, fechas,
 versiones, estado, organizador único, actualización automática y rechazo
 de invitaciones vencidas, revocadas o ya consumidas. La preparación de datos
-usó una conexión administrativa. No se probó una llamada autorizada del
-servidor por Data API ni la aceptación concurrente de enlaces. Esos flujos
-quedan para la capa de servicios.
+usó una conexión administrativa. Una [prueba independiente de SigV4](../evidence/aws-amplify-v3.md#sigv4-local-y-service_role)
+validó la RPC y los permisos de servidor por la Data API local. La aceptación
+concurrente de enlaces queda pendiente para la capa de servicios.

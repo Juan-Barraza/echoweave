@@ -136,26 +136,53 @@ Las tres tablas deben tener RLS activo. Solo hay dos políticas de lectura.
 Revisa el diff de tipos tras regenerarlos. Los tipos no reflejan todos los
 `CHECK` ni los privilegios de columna. Mantén los esquemas Zod de v1.
 
-## Prueba local de autorización
+## Pruebas locales de autorización
 
 Con el backend activo, desde la raíz, ejecuta por separado
 
 ```sh
 node tests/security/capsule-core.mjs
+node tests/security/service-role.mjs
 ```
 
-Requiere Node 24, Docker y la CLI local. El script toma el destino y la
-clave publicable de `local status`, comprueba que el destino sea de bucle
-local y crea tres usuarios ficticios con contraseñas aleatorias por entrada
-estándar. No requiere archivos de entorno. Evita interrumpirlo durante
-la ejecución para que termine la limpieza de sus datos y cuentas.
+Usa Node 24, Docker y la CLI local con la migración aplicada. El
+[módulo compartido](../../tests/security/local-stack.mjs) lee `local.endpoint`
+de `amplify.local.json` y lo contrasta con `local status`. Solo admite HTTP
+con puerto explícito en `localhost`, `127.0.0.1` o `[::1]`. Fija `localhost`
+a IPv4 de loopback, comprueba el origen antes de cada envío y rechaza
+redirecciones. Ejecuta sin proxy de entorno de Node y sin perfiles AWS.
+La clave publicable de `local status` se usa para Auth y clientes ordinarios.
 
-El script prepara filas por SQL y ejecuta [pruebas de integridad](../../tests/security/capsule-integrity.sql)
+Cada ejecución crea cuentas ficticias con contraseñas aleatorias por entrada
+estándar. El bloque `finally` limpia con SQL local las filas de esa ejecución
+por título UUID, identidades y digest, y elimina por la CLI las cuentas
+creadas. Evita interrumpir el proceso. Un cierre forzado puede impedir la
+limpieza. No compartas archivos de estado ni salidas completas de la CLI.
+
+`capsule-core.mjs` prepara filas por SQL y ejecuta [pruebas de integridad](../../tests/security/capsule-integrity.sql)
 con reversión. Comprueba el acceso por HTTP con tres sesiones independientes
 y una petición anónima por tabla. El rol administrativo de `local db query`
 omite RLS, así que ver filas mediante SQL no verifica el acceso del cliente.
 Las pruebas requieren el entorno local y quedan fuera de Vitest y de
 `bun run check`. Consulta la [matriz y los resultados](../architecture/database.md#validación-local).
+
+### Acceso de servidor por SigV4
+
+[service-role.mjs](../../tests/security/service-role.mjs) usa dos sesiones y
+el SDK oficial de servidor con firma local. No requiere claves AWS. El SDK
+usa sus credenciales ficticias para loopback. El proveedor de respaldo
+lanza un error si se invoca. Cada envío privilegiado comprueba que lleva
+SigV4 y carece de `apikey`. El acceso `service_role` omite RLS y debe
+permanecer en servidor. El SQL administrativo solo interviene en la limpieza
+de esta segunda prueba.
+
+La ejecución aprobada completó 14 solicitudes firmadas. La RPC devolvió
+200 y creó una cápsula y su organizador. Insertar y leer la invitación
+devolvió 201 y 200. Los tres borrados devolvieron 403. La RPC inválida
+devolvió 400 y las consultas posteriores confirmaron la reversión. El
+emulador reconoce el esquema de firma sin verificar la firma ni su alcance.
+Consulta la [evidencia de SigV4](../evidence/aws-amplify-v3.md#sigv4-local-y-service_role)
+para los controles por sesión y los límites de la prueba.
 
 ## Validaciones con Amplify detenido
 
