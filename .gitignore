@@ -1,0 +1,52 @@
+# Dependencies, builds, generated types
+node_modules/
+.next/
+out/
+dist/
+build/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+.eslintcache
+.cache/
+.github/modernize/.runtime/
+
+# Local settings and credentials
+.env*
+!.env.example
+.aws/
+.amplify/
+.secrets/
+amplify.local.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.ppk
+id_rsa
+id_ed25519
+credentials
+credentials.csv
+
+# Terraform state and local inputs. Keep provider locks and SQL migrations.
+.terraform/
+*.tfstate*
+*.tfplan*
+*.plan
+tfplan*
+*.tfvars
+*.tfvars.json
+.terraformrc
+terraform.rc
+crash.*.log
+
+# Test and browser artifacts
+coverage/
+playwright-report/
+playwright/.cache/
+playwright/.auth/
+blob-report/
+test-results/
+.DS_Store
+Thumbs.db

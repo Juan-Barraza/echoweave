@@ -1,0 +1,150 @@
+{
+  "progress": {
+    "id": "c1",
+    "title": "Dos muelles",
+    "prompt": "¿Qué recuerdas de la mañana de la salida?",
+    "status": "COLLECTING",
+    "version": 2,
+    "submittedCount": 4,
+    "memberCount": 4,
+    "canOpen": true
+  },
+  "analysisInput": {
+    "capsuleId": "c1",
+    "snapshotVersion": 3,
+    "prompt": "¿Qué recuerdas de la mañana de la salida?",
+    "sources": [
+      {
+        "id": "s1",
+        "version": 1,
+        "authorId": "u1",
+        "author": "Carlos",
+        "kind": "TEXT",
+        "text": "Creí que Andrés llegó tarde."
+      },
+      {
+        "id": "s2",
+        "version": 1,
+        "authorId": "u2",
+        "author": "Andrés",
+        "kind": "AUDIO",
+        "text": "Yo esperaba en el otro muelle.",
+        "words": [
+          {
+            "text": "Yo",
+            "startSec": 2.0,
+            "endSec": 2.5
+          },
+          {
+            "text": "esperaba",
+            "startSec": 2.5,
+            "endSec": 3.0
+          },
+          {
+            "text": "en",
+            "startSec": 3.0,
+            "endSec": 3.5
+          },
+          {
+            "text": "el",
+            "startSec": 3.5,
+            "endSec": 4.0
+          },
+          {
+            "text": "otro",
+            "startSec": 4.0,
+            "endSec": 4.5
+          },
+          {
+            "text": "muelle.",
+            "startSec": 4.5,
+            "endSec": 5.0
+          }
+        ]
+      },
+      {
+        "id": "s3",
+        "version": 1,
+        "authorId": "u3",
+        "author": "María",
+        "kind": "TEXT",
+        "text": "Habíamos acordado dos lugares distintos."
+      },
+      {
+        "id": "s4",
+        "version": 1,
+        "authorId": "u4",
+        "author": "Daniela",
+        "kind": "PHOTO",
+        "text": "Vi a Andrés allí a las siete y media."
+      }
+    ],
+    "blockedPairs": []
+  },
+  "reveal": {
+    "id": "c1",
+    "version": 3,
+    "status": "OPENED",
+    "mode": "AI",
+    "episodes": [
+      {
+        "id": "e1",
+        "title": "La espera antes de salir",
+        "fragments": [
+          {
+            "id": "f1",
+            "sourceId": "s1",
+            "sourceVersion": 1,
+            "author": "Carlos",
+            "kind": "TEXT",
+            "quote": "Creí que Andrés llegó tarde."
+          },
+          {
+            "id": "f2",
+            "sourceId": "s2",
+            "sourceVersion": 1,
+            "author": "Andrés",
+            "kind": "AUDIO",
+            "quote": "Yo esperaba en el otro muelle.",
+            "startSec": 2,
+            "endSec": 5.0
+          },
+          {
+            "id": "f3",
+            "sourceId": "s3",
+            "sourceVersion": 1,
+            "author": "María",
+            "kind": "TEXT",
+            "quote": "Habíamos acordado dos lugares distintos."
+          },
+          {
+            "id": "f4",
+            "sourceId": "s4",
+            "sourceVersion": 1,
+            "author": "Daniela",
+            "kind": "PHOTO",
+            "quote": "Vi a Andrés allí a las siete y media."
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "id": "k1",
+        "episodeId": "e1",
+        "leftId": "f1",
+        "rightId": "f2",
+        "category": "DIFFERENT_VERSIONS",
+        "rationale": "Carlos recuerda una demora. Andrés menciona otro punto de encuentro."
+      },
+      {
+        "id": "k2",
+        "episodeId": "e1",
+        "leftId": "f2",
+        "rightId": "f3",
+        "category": "ADDITIONAL_DETAIL",
+        "rationale": "María recuerda dos lugares de encuentro."
+      }
+    ]
+  }
+}
