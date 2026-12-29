@@ -180,7 +180,7 @@ aws amplifygen3 local run
 
 # En otra terminal, comprueba los tres servicios sin imprimir la clave.
 (aws amplifygen3 local status | ConvertFrom-Json).data.services
-# Confirma las cuatro migraciones, pending vacío y drift nulo.
+# Confirma las cinco migraciones, pending vacío y drift nulo.
 aws amplifygen3 local migration list
 # Busca errores del esquema. Se espera una lista vacía.
 aws amplifygen3 local db lint --level error

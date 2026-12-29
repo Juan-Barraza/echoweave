@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { HttpError } from "../http/errors";
+import { idempotencyKey } from "../http/input";
 
 function signingKey() {
   const configured = process.env.ECHOWEAVE_INVITE_SIGNING_KEY;
@@ -20,8 +21,7 @@ function digest(value: string) {
 // The only valid v1 body is {expiresInHours:24}. Reproduce the same 256-bit
 // token for that operation without persisting it or the raw idempotency key.
 export function issueToken(userId: string, capsuleId: string, key: string | null) {
-  if (!key?.trim() || key.includes(",")) throw new HttpError("INVALID_INPUT");
-  const scope = JSON.stringify(["createInvite", userId, capsuleId, key]);
+  const scope = JSON.stringify(["createInvite", userId, capsuleId, idempotencyKey(key)]);
   const token = createHmac("sha256", signingKey()).update(scope).digest("base64url");
   return { token, tokenHash: digest(token), requestHash: digest(scope) };
 }

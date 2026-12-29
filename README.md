@@ -4,11 +4,13 @@ Next.js starter for AWS Amplify Your Ideas. The seven routes are placeholders.
 The optional Amplify Gen 3 local stack provides PostgreSQL, Auth and a Data API.
 The UI does not sign users in or read the database. The server exposes
 [four Auth endpoints](docs/architecture/authentication.md),
-[capsule creation, list and progress](docs/architecture/capsules-api.md)
-and [invitation issuance, acceptance and revocation](docs/architecture/invitations-api.md).
-The [four database migrations](docs/architecture/database.md) target Amplify
+[capsule creation, list and progress](docs/architecture/capsules-api.md),
+[invitation issuance, acceptance and revocation](docs/architecture/invitations-api.md)
+and [private contributions, versions and withdrawal](docs/architecture/contributions-api.md).
+The [five database migrations](docs/architecture/database.md) target Amplify
 Gen 3. See [MVP rules](docs/architecture/business-rules.md) for consent and
-capacity. Contribution and opening endpoints remain future work.
+capacity. Text works end to end. Photo and audio require a previously validated
+upload. Storage, processing and opening remain future work.
 
 ## Backend architecture
 

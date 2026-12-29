@@ -1,5 +1,77 @@
 # AWS Agent Toolkit y EchoWeave
 
+## Fase 7 · Aportes privados · 29 de diciembre de 2026
+
+Rama `feat/juan-contributions-api`, inicialmente limpia. Node 24.13.1,
+Bun 1.3.4, Next.js 16.5.3 y PostgreSQL local 17.12.
+`aws agent-toolkit list-installed-skills --agent codex` confirmó la instalación
+de las tres habilidades solicitadas. Se revisaron sus archivos locales.
+`aws-database` v3 se usó para identificar el servicio. El motor pertenece al
+fullstack de Amplify Gen 3. Se aplicaron las referencias de `aws-amplify` v3
+sobre migraciones, tipos, grants y RLS. `aws-security` v1 cubre servicios de
+seguridad de nube que quedan fuera de este flujo. No se accedió a cuentas,
+perfiles reales ni servicios remotos de AWS.
+
+Se consultaron la [base local de Amplify](https://docs.aws.amazon.com/amplify/latest/userguide/backend-local-database.html),
+las [políticas por fila](https://www.postgresql.org/docs/17/ddl-rowsecurity.html),
+los [bloqueos de PostgreSQL](https://www.postgresql.org/docs/17/explicit-locking.html),
+el [principio de mínimo privilegio](https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html)
+y la guía de Route Handlers instalada con Next.js.
+
+### Esquema y comprobaciones locales
+
+Se creó la [005](../../migrations/20261229162844_secure_contribution_receipts_and_private_operations.sql)
+con `aws amplifygen3 local migration create --description "secure contribution receipts and private operations"`.
+El ensayo del DDL terminó en `ROLLBACK`. Con la 005 como única pendiente,
+`local migration apply` aplicó una y omitió cuatro.
+`local gen-types --output-file src/server/db.types.ts` actualizó los tipos.
+`local migration list` confirmó cinco aplicadas, sin pendientes y sin
+desviaciones de checksum. `local db lint --level error --fail-on error`
+devolvió `[]`. Los avisos `no_api_grant` para recibos, invitaciones y
+cargas corresponden a tablas privadas.
+
+La consulta al catálogo confirmó siete tablas con RLS y cuatro políticas.
+Los recibos no permiten lectura de `anon` o `authenticated`. El rol del
+servidor solo tiene SELECT e INSERT sobre ellos. Las cuatro RPC de la 005
+usan permisos del invocador y ruta de búsqueda vacía. Solo `authenticated`
+entre los roles de aplicación puede ejecutar el listado. Las mutaciones y
+el bloqueo requieren `service_role`. Auth, gateway y DB quedaron sanos.
+
+### Resultados
+
+| Ejecución | Resultado observado |
+| --- | --- |
+| `bun run check` | ESLint, TypeScript, 94 pruebas Vitest en 6 archivos y build de producción correctos |
+| `bun run test:e2e` | 1 prueba de Playwright con Edge, portada mock y demo independiente |
+| `capsule-core.mjs` | Data API e integridad de cápsulas con reversión de SQL |
+| `service-role.mjs` | 14 solicitudes firmadas con el SDK |
+| `contributions.mjs` | 113 solicitudes SigV4, aislamiento JWT e integridad de aportes con reversión de SQL |
+| `auth-session.mjs` | 27 solicitudes y ciclo de sesión en Edge |
+| `capsules-api.mjs` | 57 solicitudes, cuota, reintentos y progreso |
+| `invitations-api.mjs` | 68 solicitudes con siete usuarios, uso único, carreras y comprobación del log |
+| [contributions-api.mjs](../../tests/security/contributions-api.mjs) | 127 respuestas privadas, 201/429 por el último cupo, 200/409 por la misma versión, aislamiento, bajas, medios y comprobación del log |
+| [contributions-journey.mjs](../../tests/security/contributions-journey.mjs) | 26 respuestas HTTP reales, tres altas y tres cierres con rechazo posterior de las cookies |
+
+El build y Playwright usaron una copia temporal sin archivos de entorno y
+con las dependencias ya instaladas para conservar el servidor fullstack.
+Las suites de seguridad se ejecutaron contra el entorno local activo.
+La indisponibilidad de Auth y de la Data API se simuló en Vitest para
+comprobar 503 sin interrumpir servicios. Los casos de foto y audio usan
+metadatos locales, sin objetos ni procesamiento.
+
+La primera prueba de 2000 emojis más una letra produjo 503. Se añadió el
+control de unidades UTF-16 antes de persistir y se comprobó 413 en alta y
+edición. Tras observar `ECONNRESET` junto a esperas de la CLI se aislaron
+las conexiones de registro e invitaciones y se repitieron las suites completas.
+Cada ejecución limpió sus datos de prueba, incluidas las altas parciales.
+
+El [recorrido de aportes](../architecture/contributions-api.md) usó las API
+de registro, cápsulas e invitaciones. A y B solo leyeron sus propios textos,
+C recibió 404. Ambos vieron dos autores, solo A pudo ver elegibilidad. Tras
+dos ediciones de B el permiso de A pasó de verdadero a falso y volvió a
+verdadero. Retirar el aporte de B dejó un autor y desactivó la elegibilidad.
+No se ejecutó una apertura.
+
 ## Fase 6 · Invitaciones y consentimiento · 29 de diciembre de 2026
 
 Rama `feat/juan-invitations-api`, inicialmente limpia. Node 24.13.1, Bun

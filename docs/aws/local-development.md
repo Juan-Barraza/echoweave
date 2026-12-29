@@ -198,7 +198,7 @@ el historial y los permisos sin imprimir credenciales.
 ```powershell
 # Verifica que los tres servicios estén sanos.
 (aws amplifygen3 local status | ConvertFrom-Json).data.services
-# Deben aparecer cuatro migraciones aplicadas, sin pendientes ni divergencias.
+# Deben aparecer cinco migraciones aplicadas, sin pendientes ni divergencias.
 aws amplifygen3 local migration list
 # Comprueba los errores del esquema.
 aws amplifygen3 local db lint --level error
@@ -210,7 +210,7 @@ node tests/security/invitations-api.mjs
 
 Antes de aplicar la 004 en otra base, revisar si hay grupos de más de seis
 personas activas. El nuevo límite impide migrarlos sin resolver la situación.
-Se mantienen seis tablas con RLS y cuatro políticas. La suite requiere Node
+La 004 dejó seis tablas con RLS y cuatro políticas. La suite requiere Node
 24 para importar los contratos TypeScript y lee el log local de desarrollo de
 Next.js para comprobar que no aparezcan los tokens de la ejecución.
 Prepara la caducidad solo en una invitación temporal y limpia por UUID de
@@ -221,6 +221,29 @@ el mismo puerto de Next.js. El navegador deberá iniciar sesión en ese host.
 La clave efímera local admite reintentos en el proceso actual. Para compartir
 reintentos entre procesos se necesita la clave de servidor indicada en
 [`.env.example`](../../.env.example). No hace falta configurarla para la suite.
+
+### Aportes privados
+
+La [005](../../migrations/20261229162844_secure_contribution_receipts_and_private_operations.sql)
+añade una séptima tabla con RLS sin acceso para los clientes. El aviso
+`no_api_grant` de los recibos es intencional. Con el fullstack activo,
+verificar el historial antes de aplicar solo migraciones locales revisadas.
+
+```powershell
+aws amplifygen3 local migration list
+# Si la única pendiente es la 005 revisada
+aws amplifygen3 local migration apply
+aws amplifygen3 local migration list
+aws amplifygen3 local db lint --level error --fail-on error
+aws amplifygen3 local gen-types --output-file src/server/db.types.ts
+node tests/security/contributions-api.mjs
+node tests/security/contributions-journey.mjs
+```
+
+Cada suite registra tres usuarios por HTTP. La primera usa datos de prueba
+locales para metadatos de cargas, revocación y cierre. La segunda recorre
+el flujo de negocio únicamente por HTTP. Ambas limpian sus propios datos al
+terminar. Ver [ejemplos y resultados esperados](../architecture/contributions-api.md).
 
 ### Regresiones de datos
 

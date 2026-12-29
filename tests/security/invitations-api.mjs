@@ -27,6 +27,8 @@ async function call(actor, route, expected, payload, options = {}) {
   const response = await fetch(origin + route, {
     method, body: JSON.stringify(payload), redirect: "error", signal: AbortSignal.timeout(30000),
     headers: {
+      // Synchronous CLI fixtures can outlast Next.js's idle socket timeout.
+      connection: "close",
       ...(actor && { cookie: actor.cookie }), ...(source && { origin: source }),
       ...(key && { "Idempotency-Key": key }), ...(payload && { "Content-Type": "application/json" }),
     },
