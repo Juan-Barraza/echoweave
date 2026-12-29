@@ -1,5 +1,60 @@
 # AWS Agent Toolkit y EchoWeave · 28 de diciembre de 2026
 
+## Fase 4 · Sesiones del servidor
+
+Rama `feat/juan-auth-session`, inicialmente limpia. Node 24.13.1, Bun 1.3.4,
+Next.js 16.5.3, SDK Gen 3 `auth-js` y `backend-client-js` 1.0.0.
+`aws agent-toolkit list-installed-skills --agent codex` enumeró
+`aws-amplify` y `aws-auth`. Se leyeron sus archivos locales, versiones 3 y 1
+respectivamente. La segunda habilidad trata Cognito. Este proyecto declara
+Gen 3 en `amplify.jsonc` y usa su Auth nativo.
+
+| Referencia de aws-amplify | Decisión comprobable |
+| --- | --- |
+| `backend-sdk-server.md` y `backend-sdk-auth.md` | POST al backend desde Next.js, copia de la cookie nativa y validación por solicitud con `createServerAuth().getUser()`. Se contrastaron los tipos y el transporte instalados. |
+| `backend-auth-signin.md` | Clave publicable, Origin confiable en POST y cierre en el proveedor antes de caducar la cookie. |
+| `backend-auth-signup-email.md` | Conservar el alta automática actual y contemplar el alta sin sesión y la verificación futura. |
+
+Se contrastó con las guías oficiales de [sesión en servidor](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-server-side.html),
+[contraseña](https://docs.aws.amazon.com/amplify/latest/userguide/backend-auth-password.html)
+y [claves y roles](https://docs.aws.amazon.com/amplify/latest/userguide/backend-keys.html).
+La [arquitectura](../architecture/authentication.md) incluye el contrato
+propuesto para Deiver y los comandos de validación.
+
+### Pruebas observadas
+
+El entorno de Amplify ya estaba activo y se conservó. `local status` mostró
+gateway, base y Auth sanos. Mailpit estaba activo. `local migration list`
+mostró dos aplicadas, sin pendientes ni divergencias. Una prueba directa
+con una cuenta efímera confirmó el alta 200 sin verificación, duplicado 422
+y cierre 200. La lectura posterior carecía de usuario. Se retiró la cuenta.
+
+| Ejecución | Resultado |
+| --- | --- |
+| `node tests/security/auth-session.mjs` | Dos ejecuciones correctas de 27 solicitudes cada una a Next.js y recorrido adicional en Playwright con Edge. Se eliminaron las dos cuentas de cada ejecución. |
+| Registro y login | 201 con usuario mínimo y correo sin verificar, duplicado 409, login 200. Mismo 401 y mensaje para clave errónea y cuenta inexistente. |
+| Sesión y cierre | Lecturas concurrentes aisladas para A y B. Cookie falsa, alterada o duplicada rechazada. Cierre 204, repetición de la cookie anterior 401. B conservó acceso. |
+| Navegador y HTTP | Edge inició sesión, leyó el usuario y cerró sesión. La cookie quedó fuera de document.cookie. Se verificaron atributos locales, respuestas sin datos de sesión en JSON, IDs únicos, no-store, rechazo de campos extra y orígenes ajenos. |
+| PowerShell 5.1 | GET anónimo 401 y POST de cierre sin Origin 403. |
+| Regresiones con Docker | `capsule-core.mjs` pasó con integridad y RLS, `service-role.mjs` con 14 solicitudes firmadas, `contributions.mjs` con 113. Limpieza de sus cuentas y filas temporales. |
+| Comprobaciones aisladas | `bun install --frozen-lockfile` instaló 456 paquetes. `bun run check` pasó lint, tipos, Vitest 40/40 y build con las cuatro rutas de Auth dinámicas. `bun run test:e2e` pasó 1/1 con Edge y mock. |
+
+El build y el E2E usaron una copia temporal del código, pruebas, lockfile y
+configuración de Next.js sin estado ni variables de backend para evitar el
+bloqueo del servidor existente. El primer intento de limpieza falló por una
+ruta larga de Windows tras el E2E. La eliminación con ruta extendida se
+completó y se verificó. El sandbox requirió acceso al motor Docker, Edge y
+la caché de Bun para las comprobaciones.
+
+**Límites.** Vitest simuló las respuestas de red para verificación pendiente,
+renovación y variantes HTTPS de cookies, fallo de clave, cuota y caída del
+proveedor. No se detuvo el backend compartido. El alta actual no requiere
+correo y no se probó entrega de enlaces. No se verificaron un entorno
+desplegado ni la renovación por vencimiento real. Sin cambios de permisos,
+migraciones, contrato, dependencias, recursos AWS ni configuración de Amplify.
+
+---
+
 ## Aportes privados y concurrencia
 
 Rama `infra/juan-contributions`, PostgreSQL 17.12, Node 24.13.1, Bun 1.3.4 y

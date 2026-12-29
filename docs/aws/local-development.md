@@ -147,6 +147,26 @@ Revisa el diff de tipos tras regenerarlos. Los tipos no reflejan todos los
 
 ## Pruebas locales de autorización
 
+### Sesiones HTTP
+
+Con el frontend y el backend de la misma ejecución de `local run`, usa
+Node 24 y Chromium de Playwright o Edge instalado en Windows.
+
+```powershell
+$env:PLAYWRIGHT_CHANNEL = "msedge"
+node tests/security/auth-session.mjs
+```
+
+El [recorrido de Auth](../../tests/security/auth-session.mjs) obtiene el puerto
+de Next.js del estado local. Crea dos usuarios temporales mediante los handlers,
+prueba su aislamiento y la revocación en el proveedor, y comprueba HttpOnly en
+el navegador. Requiere la configuración actual de alta con sesión inmediata.
+El script comprueba que las direcciones generadas estén libres antes de usarlas
+y las limpia en `finally`. El mock no sustituye a Auth. Consulta el
+[contrato propuesto y la guía de PowerShell](../architecture/authentication.md).
+
+### Regresiones de datos
+
 Con el backend activo, desde la raíz, ejecuta por separado
 
 ```sh
