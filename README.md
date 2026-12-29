@@ -3,9 +3,10 @@
 Next.js starter for AWS Amplify Your Ideas. The seven routes are placeholders.
 The optional Amplify Gen 3 local stack provides PostgreSQL, Auth and a Data API.
 The UI does not sign users in or read the database. The server exposes
-[four Auth endpoints](docs/architecture/authentication.md) and the repository
-includes [two database migrations](docs/architecture/database.md).
-Business endpoints, media pipelines and cloud deployment are outside this setup.
+[four Auth endpoints](docs/architecture/authentication.md) and
+[capsule creation, list and progress](docs/architecture/capsules-api.md).
+The [three database migrations](docs/architecture/database.md) target Amplify
+Gen 3. Invitations, contributions and opening have no HTTP handlers yet.
 
 ## Frontend only (default)
 
@@ -88,8 +89,8 @@ Remove-Item Env:PLAYWRIGHT_CHANNEL
 developers' approval. [Zod schemas and inferred types](src/contracts/v1.ts)
 cover HTTP bodies and internal events. Use `RevealSchema` for the public shape
 and `revealFor(AnalysisInputSchema.parse(snapshot))` on the server to check
-source references. Session, access, current versions and quotas still require
-server enforcement. Never import the complete fixture in client code.
+source references. Future handlers must check session, membership, current
+versions and quotas on the server. Never import the complete fixture in client code.
 
 [amplify.jsonc](amplify.jsonc) already contains the fullstack configuration.
 Do not reinitialize it. See [validation evidence](docs/evidence/aws-amplify-v3.md),

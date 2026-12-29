@@ -112,6 +112,7 @@ siguientes comandos **ya se ejecutaron** y no forman parte de la validación.
 ```sh
 aws amplifygen3 local migration create --description "create capsule core"
 aws amplifygen3 local migration create --description "create contributions versions and media uploads"
+aws amplifygen3 local migration create --description "enforce capsule creation quota and secure progress"
 ```
 
 Completa el SQL antes del siguiente arranque o aplicación. Incluye políticas,
@@ -142,6 +143,15 @@ aws amplifygen3 local db query "SELECT grantee, table_name, privilege_type, colu
 aws amplifygen3 local db query "SELECT conrelid::regclass, convalidated, pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace='public'::regnamespace"
 ```
 
+Con la 003 espera tres migraciones aplicadas, las mismas seis tablas y
+cuatro políticas. Antes de aplicarla comprueba que ningún creador supere
+tres cápsulas. La migración se revierte si ya se excede el límite.
+El siguiente comando cuenta solo los creadores que requieren revisión.
+
+```powershell
+aws amplifygen3 local db query "SELECT count(*) AS over_quota FROM (SELECT organizer_id FROM public.capsules GROUP BY organizer_id HAVING count(*) > 3) t"
+```
+
 Revisa el diff de tipos tras regenerarlos. Los tipos no reflejan todos los
 `CHECK` ni los privilegios de columna. Mantén los esquemas Zod de v1.
 
@@ -164,6 +174,20 @@ el navegador. Requiere la configuración actual de alta con sesión inmediata.
 El script comprueba que las direcciones generadas estén libres antes de usarlas
 y las limpia en `finally`. El mock no sustituye a Auth. Consulta el
 [contrato propuesto y la guía de PowerShell](../architecture/authentication.md).
+
+### Creación, listado y progreso
+
+Con la 003 aplicada y Next.js de `local run` activo, ejecuta
+
+```powershell
+node tests/security/capsules-api.mjs
+```
+
+Se comprueban tres sesiones reales, contratos, reintentos, carrera por el
+último cupo, privacidad y bajas. La suite controla sus propias filas y cuentas
+y las retira al terminar. La pertenencia y los estados se preparan por Data API
+local hasta implementar invitaciones y apertura. Consulta la
+[guía de integración y pruebas manuales](../architecture/capsules-api.md).
 
 ### Regresiones de datos
 

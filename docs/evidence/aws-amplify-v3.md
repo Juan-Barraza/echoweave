@@ -1,5 +1,80 @@
 # AWS Agent Toolkit y EchoWeave · 28 de diciembre de 2026
 
+## Fase 5 · API de cápsulas
+
+Rama `feat/juan-capsules-api`, inicialmente limpia. Node 24.13.1, Bun 1.3.4,
+Next.js 16.5.3, PostgreSQL 17.12. Se mantuvo activa la ejecución local existente.
+`aws agent-toolkit list-installed-skills --agent codex` enumeró `aws-amplify`
+y `aws-database`, ambas versión 3 según sus archivos locales. Se usó la guía
+de selección de base de datos y la de Amplify Gen 3 para el backend de
+`amplify.jsonc`. No se configuró otro motor ni un perfil de nube.
+
+| Referencias consultadas | Aplicación |
+| --- | --- |
+| `backend-sdk-client.md`, `backend-sdk-server.md`, `backend-sdk-admin.md`, `backend-auth-data-api.md` | Consultas por JWT y RPC con firma SigV4 restringidas al servidor. |
+| `backend-migrations-create.md`, `backend-migrations-seed-types.md` | Archivo nuevo por CLI, verificación de pendientes y regeneración con `gen-types --output-file`. |
+| Tipos instalados de `backend-client-js`, `auth-js`, `db-js` 1.0.0 y transporte del SDK | `getUser`, `getSession`, `webTokenProvider` y modo local de `awsCredentialsProvider`. Se descartó la conexión directa de `db-js`. |
+| Guía instalada de Next.js `app/api-reference/file-conventions/route.md` | Parámetros asíncronos en el [handler de progreso](../../src/app/api/capsules/[id]/progress/route.ts). |
+
+Se contrastaron las guías oficiales de [servidor](https://docs.aws.amazon.com/amplify/latest/userguide/backend-server-code.html),
+[conexión](https://docs.aws.amazon.com/amplify/latest/userguide/backend-database-connect.html),
+[claves y roles](https://docs.aws.amazon.com/amplify/latest/userguide/backend-keys.html),
+[flujo local](https://docs.aws.amazon.com/amplify/latest/userguide/backend-local-workflow.html),
+[bloqueos transaccionales de PostgreSQL 17](https://www.postgresql.org/docs/17/explicit-locking.html)
+y [Route Handlers](https://nextjs.org/docs/app/api-reference/file-conventions/route).
+
+### Esquema local
+
+La CLI creó la [003](../../migrations/20261229010035_enforce_capsule_creation_quota_and_secure_progress.sql) con
+`aws amplifygen3 local migration create --description "enforce capsule creation quota and secure progress"`.
+Era la única pendiente. El máximo de cápsulas preexistentes por creador fue cero.
+`local migration apply` aplicó una y omitió dos. `local gen-types --output-file src/server/db.types.ts`
+generó los tipos. Al cierre, tres aplicadas, sin pendientes ni divergencias.
+Los SHA-256 de los dos primeros archivos coincidieron antes y después.
+
+| Orden | SHA-256 local |
+| --- | --- |
+| 001 | `D473BB88F473A742D8701D09B06546BA90073E56C627AD8F9B74B248991345F0` |
+| 002 | `E7C19B0D1107DB443F85A054C0C3EFEBFFA5B9A18E917E36C432A53B72C3DF8D` |
+| 003 | `17C8D0C9E810813917B123C46B1C1B2C09F09E7E8516312896B7CB30314B7C5C` |
+
+Se verificaron seis tablas con RLS, cuatro políticas, trigger de cupo activo,
+restricciones de cápsulas validadas y cuatro nuevas funciones invocadoras.
+El catálogo confirmó ejecución del listado solo para `authenticated`, creación
+y progreso solo para `service_role` y ninguna ejecución directa del trigger
+entre los tres roles de aplicación. `local db lint --level error` devolvió
+`[]`. En nivel warning aparecieron `unindexed_foreign_keys` para
+`capsules_organizer_membership_fk` y `contributions_current_fk`, y
+`no_api_grant` para invitaciones y cargas privadas. Se conservaron los permisos.
+
+### Ejecuciones verificadas
+
+| Prueba | Resultado observado |
+| --- | --- |
+| `node tests/security/capsules-api.mjs` | 52 solicitudes a Next.js con tres cuentas. Dos 201 con el mismo UUID al reintentar concurrentemente. Último cupo con claves distintas, un 201 y un 429. Tres filas y tres organizadores, rechazo de inserción directa y RPC anterior con EW001. La misma clave con cuerpo distinto dio 409. |
+| Autorización y proyecciones | 403 en lectura de resúmenes y ejecución de las dos RPC privilegiadas con sesión de usuario. Listas aisladas, B participó y creó tres propias. Idéntico 404 para ajena, revocada o inexistente. Se verificaron campos, caché e identificadores de las respuestas. |
+| Progreso | Tres aportes de B sumaron una persona. Retirar el último y revocar a B redujeron los contadores. Con dos envíos de tres, el organizador vio `canOpen` verdadero. En PROCESSING, OPENED y ARCHIVED fue falso. |
+| `capsule-core.mjs`, `service-role.mjs`, `contributions.mjs` | Pasaron RLS, 14 y 113 envíos firmados respectivamente en las dos últimas suites, ambas pruebas SQL con reversión y las carreras anteriores de aportes. |
+| `auth-session.mjs` | 27 solicitudes y ciclo en Edge con HttpOnly. Se repitió tras compartir la detección del frontend. Ambas ejecuciones pasaron. |
+| PowerShell | Listado y progreso anónimos 401, POST sin origen 403. |
+| `bun run test`, `bun run typecheck` | 63 de 63 en cuatro archivos y tipos correctos. Incluye fallos simulados de red y respuestas inválidas del proveedor. |
+| Copia temporal sin secretos, estado ni variables de Amplify | `bun install --frozen-lockfile` instaló 456 paquetes. `bun run check` pasó lint, tipos, 63 pruebas y build con rutas dinámicas. `bun run test:e2e` pasó 1/1 en Edge con la muestra local. |
+| Proveedor inaccesible | Se levantó el build aislado y se apuntó Auth a un puerto de loopback cerrado con valores aleatorios en memoria. Las tres rutas respondieron 503 UNAVAILABLE, no-store y requestId consistente. Se retiró la copia temporal. |
+
+Cada suite confirmó la eliminación de sus cuentas. Al cierre las seis tablas
+de negocio tenían cero filas. Gateway, Auth y PostgreSQL sanos, Mailpit activo
+y Next.js respondió 401 privado sin sesión. Los comandos de Docker, dependencias
+y navegador necesitaron acceso fuera del aislamiento de Windows.
+
+**Límites.** Se prepararon membresías y estados con fixtures de la Data API.
+Se comprobó la baja ya confirmada. La consistencia durante una baja se basa
+en una única sentencia SQL, sin prueba de carrera de revocación. La firma
+local no demuestra autorización IAM remota. Sin despliegues ni pruebas en AWS.
+El [documento de integración](../architecture/capsules-api.md) recoge las
+decisiones provisionales sobre archivadas y apertura.
+
+---
+
 ## Fase 4 · Sesiones del servidor
 
 Rama `feat/juan-auth-session`, inicialmente limpia. Node 24.13.1, Bun 1.3.4,

@@ -1,14 +1,10 @@
 // Run separately from CI, with Amplify local run serving this checkout.
 import { chromium } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { check, loopbackOrigin, openStack } from "./local-stack.mjs";
+import { check, frontendOrigin, openStack } from "./local-stack.mjs";
 
 const { run, cleanup, registrationEmail } = openStack();
-const { frontend_server: frontend } = JSON.parse(readFileSync("amplify.local.json", "utf8")).local;
-check(Number.isInteger(frontend?.port), "Expected the Amplify local frontend");
-const origin = `http://localhost:${frontend.port}`;
-loopbackOrigin(origin);
+const origin = frontendOrigin();
 const password = () => randomBytes(32).toString("base64url");
 const ids = new Set();
 const keys = (item) => Object.keys(item).sort().join(",");

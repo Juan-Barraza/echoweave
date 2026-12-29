@@ -15,6 +15,9 @@ export type Database = {
         Row: {
           archived_at: string | null
           created_at: string
+          creation_body_hash: string | null
+          creation_key_hash: string | null
+          creation_slot: number
           id: string
           opened_at: string | null
           organizer_id: string
@@ -28,6 +31,9 @@ export type Database = {
         Insert: {
           archived_at?: string | null
           created_at?: string
+          creation_body_hash?: string | null
+          creation_key_hash?: string | null
+          creation_slot: number
           id?: string
           opened_at?: string | null
           organizer_id: string
@@ -41,6 +47,9 @@ export type Database = {
         Update: {
           archived_at?: string | null
           created_at?: string
+          creation_body_hash?: string | null
+          creation_key_hash?: string | null
+          creation_slot?: number
           id?: string
           opened_at?: string | null
           organizer_id?: string
@@ -297,6 +306,29 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      capsule_progress: {
+        Args: { p_capsule_id: string; p_user_id: string }
+        Returns: {
+          caller_role: string
+          id: string
+          member_count: number
+          prompt: string
+          status: string
+          submitted_count: number
+          title: string
+          version: number
+        }[]
+      }
+      create_capsule_once: {
+        Args: {
+          p_display_name: string
+          p_key: string
+          p_organizer_id: string
+          p_prompt: string
+          p_title: string
+        }
+        Returns: string
+      }
       create_capsule_with_organizer: {
         Args: {
           p_display_name: string
@@ -334,6 +366,7 @@ export type Database = {
           version: number
         }[]
       }
+      list_my_capsules: { Args: never; Returns: Json }
       withdraw_contribution: {
         Args: { p_capsule_id: string; p_id: string; p_owner_id: string }
         Returns: undefined

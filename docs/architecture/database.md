@@ -4,7 +4,8 @@ La [primera migración](../../migrations/20261228222101_create_capsule_core.sql)
 crea cápsulas, membresías e invitaciones en `public` con PostgreSQL 17 y Amplify Gen 3.
 La [segunda migración](../../migrations/20261228233725_create_contributions_versions_and_media_uploads.sql) añade
 aportes, versiones y metadatos de carga. El número 002 indica el orden del
-archivo en el historial de Amplify.
+archivo en el historial de Amplify. La [003](../../migrations/20261229010035_enforce_capsule_creation_quota_and_secure_progress.sql)
+añade la cuota de creación, idempotencia y lecturas para la [API de cápsulas](capsules-api.md).
 Auth gestiona las identidades. El contrato [v1](../equipo/CONTRATO_V1.md)
 sigue en revisión. El servidor convertirá UUID a identificadores opacos,
 `snake_case` a `camelCase` y `timestamptz` a ISO 8601 UTC. Los tipos de base
@@ -27,6 +28,9 @@ erDiagram
     CAPSULES {
         uuid id PK
         text organizer_id FK
+        smallint creation_slot
+        bytea creation_key_hash
+        bytea creation_body_hash
         text title
         text prompt
         text status
@@ -112,10 +116,19 @@ erDiagram
   El organizador es inmutable. Revocar un participante conserva su fila y
   corta la lectura de la cápsula y de su membresía. Transferir la organización
   o readmitir a alguien requiere una decisión explícita del producto.
-- El servidor podrá invocar `public.create_capsule_with_organizer` con el
+- El servidor invoca `public.create_capsule_with_organizer` desde
+  `public.create_capsule_once` con el
   identificador y nombre obtenidos de una sesión verificada, título y pregunta.
   Devuelve el UUID. Una excepción en cualquiera de las inserciones revierte
-  ambas. Nunca se aceptará la identidad de un campo del cuerpo HTTP.
+  ambas. Nunca se acepta la identidad de un campo del cuerpo HTTP.
+- La 003 numera las filas existentes por creador, fecha y UUID. Esa actualización
+  activa `touch_capsule` si hay filas. Más de tres por creador provoca la reversión
+  de la migración completa. Revisar el historial antes de aplicar en otra base.
+  Un bloqueo transaccional por creador protege la consulta del recibo y la
+  asignación de cupo por trigger. `UNIQUE (organizer_id, creation_slot)` y el
+  rango 1 a 3 incluyen las archivadas. La segunda clave única por organizador
+  y resumen de clave permite reintentos. Las altas anteriores y la RPC de la
+  001 conservan los dos resúmenes nulos.
 - Una invitación guarda solo un digest SHA-256 en hexadecimal minúsculo.
   La comprobación de formato no acredita su origen. El servidor generará
   un token aleatorio de alta entropía, calculará el digest y entregará el
@@ -203,8 +216,12 @@ unicidad. No se necesita otro índice parcial para ese rol.
 | `authenticated` | Leer las propias con membresía activa | Leer solo la propia activa | Nada | No |
 | `service_role` | Leer, insertar y actualizar campos de negocio | Leer, insertar y actualizar nombre, envío o baja | Leer, insertar y marcar uso o baja | Sí |
 
-En las tablas de la 001, las lecturas permitidas incluyen todas las columnas de la fila, incluido
-`organizer_id`. La política de membresías compara directamente con
+En `capsules`, la 003 mantiene para `authenticated` las columnas de la 001,
+incluida `organizer_id`, con permisos explícitos. Seleccionar `*` puede devolver
+403. Solo el servidor puede leer los cupos y resúmenes. El listado por
+`list_my_capsules()` usa RLS y devuelve solo id, título, estado y versión.
+La RPC `capsule_progress`, exclusiva de servidor, comprueba la membresía y
+agrega los contadores en la misma consulta. La política de membresías compara directamente con
 `(select auth.uid())`. La de cápsulas consulta esas membresías. No hay
 dependencia inversa en RLS. Las invitaciones quedan con denegación por
 defecto. No se concede escritura a clientes ni borrado a estos tres roles.
@@ -230,8 +247,8 @@ Los triggers aplican integridad también a las escrituras del rol de servidor.
 
 ## Pendiente en servicios
 
-- Validar consentimiento, origen y sesión. Serializar por creador el límite
-  de tres cápsulas y por cápsula el cupo de dos a seis personas contando
+- Validar consentimiento, origen y sesión en las futuras mutaciones.
+  Serializar por cápsula el cupo de dos a seis personas contando
   al organizador, con la excepción individual prevista por v1.
 - Al emitir la primera invitación pasar a `COLLECTING` y aplicar 24 horas de
   vigencia. Al aceptar, bloquear la cápsula, comprobar cupo y estado, actualizar
@@ -250,7 +267,7 @@ Los triggers aplican integridad también a las escrituras del rol de servidor.
 - Condicionar la apertura al organizador, estado y versión esperada, fijar
   la instantánea y evitar trabajos duplicados. Revisar bajas antes de publicar.
   La base valida la forma de cada estado, el servicio validará las transiciones.
-- Persistir la idempotencia por usuario, operación y clave. Repetir una
+- Extender la idempotencia de creación a las demás operaciones. Repetir una
   petición idéntica devuelve el resultado lógico, cambiar el cuerpo con
   la misma clave produce 409. Resolver conflictos de concurrencia y reintentos
   sin duplicar invitaciones, membresías ni aperturas.
