@@ -7,9 +7,10 @@ Cada módulo reúne el código de su funcionalidad. Amplify Gen 3 proporciona
 Auth y la Data API de PostgreSQL. El servidor accede a ellos a través de los
 clientes compartidos.
 
-Hay diez operaciones HTTP implementadas en nueve archivos de rutas. La API
-cubre [autenticación](authentication.md), [cápsulas](capsules-api.md) e
-[invitaciones](invitations-api.md). Las [reglas del MVP](business-rules.md)
+Hay catorce operaciones HTTP y un alias en trece archivos de rutas. La API
+cubre [autenticación](authentication.md), [cápsulas](capsules-api.md),
+[invitaciones](invitations-api.md) y [aportes privados](contributions-api.md).
+Las [reglas del MVP](business-rules.md)
 distinguen el cálculo de elegibilidad de la apertura real, aún pendiente.
 
 ## Mapa del código
@@ -22,6 +23,10 @@ src/
       route.ts                       POST y GET
       [id]/
         progress/route.ts            GET
+        mine/route.ts                GET v1
+        contributions/route.ts       POST
+        contributions/mine/route.ts  Alias GET
+        contributions/[contributionId]/route.ts  PATCH y DELETE
         invites/route.ts             POST
         invites/[inviteId]/route.ts  DELETE
     invites/accept/route.ts          POST
@@ -35,6 +40,9 @@ src/
     capsules/
       service.ts
       repository.ts
+    contributions/
+      service.ts
+      repository.ts
     invitations/
       service.ts
       repository.ts
@@ -43,11 +51,12 @@ src/
     db.types.ts
     http/
       errors.ts
+      input.ts
       response.ts
     mock-progress.ts
     authorization/.gitkeep          Reservado
     aws/.gitkeep                    Reservado
-migrations/                         SQL 001 a 004
+migrations/                         SQL 001 a 005
 ```
 
 La URL determina dónde vive el handler. La operación determina el módulo.
@@ -61,6 +70,7 @@ aceptarla está bajo `invites/accept`. Ambas operaciones pertenecen a
 | [Contratos](../../src/contracts/v1.ts) | Esquemas Zod y tipos compartidos de entradas, respuestas y errores. Los esquemas internos se mantienen fuera de las proyecciones de navegador. Los cambios se acuerdan según [CONTRIBUTING](../../CONTRIBUTING.md). |
 | [Auth](../../src/server/auth/) | Registro, login, lectura y renovación de sesión, logout y validación de identidad con Amplify. Sus rutas usan directamente los adaptadores de Auth. |
 | [Cápsulas](../../src/server/capsules/) | Creación idempotente, listado personal y progreso de miembros activos. |
+| [Aportes](../../src/server/contributions/) | Recibos de creación, lectura privada, edición optimista y retirada por el autor. |
 | [Invitaciones](../../src/server/invitations/) | Emisión, aceptación y revocación. `token.ts` encapsula la derivación y validación de tokens. |
 | [DB](../../src/server/db/client.ts) | Clientes de la Data API por solicitud, con JWT o firma SigV4. [db.types.ts](../../src/server/db.types.ts) es generado y describe filas y RPC internas. |
 | [HTTP](../../src/server/http/) | `HttpError`, validación del origen, respuesta privada, identificación de solicitudes y mensajes públicos de error. |
@@ -170,6 +180,11 @@ la elegibilidad en una misma instantánea. Una persona puede haber enviado un
 aporte sin permitir compartirlo. El resultado público incluye `canOpen` y
 omite el rol interno, el contenido y los permisos individuales. El futuro
 cierre deberá revalidar todas las condiciones. Véase el [modelo relacional](database.md).
+
+La 005 aplica el mismo reparto de permisos a los aportes. El listado
+`list_my_contributions` usa JWT y RLS. Las tres mutaciones usan SigV4.
+La autorización para retirar se conserva incluso después de perder la
+membresía activa. [Detalle y secuencia](contributions-api.md).
 
 ## Configuración y secretos
 
@@ -292,6 +307,6 @@ para la Data API privilegiada remota.
   `HttpError`. El servicio de invitaciones usa `invitationOrigin` del módulo
   HTTP. Son dependencias existentes que conviene revisar si aparece otro
   transporte o consumidor.
-- Las rutas HTTP de aportes y apertura, la gestión de participantes y las
+- La apertura, la gestión de participantes y las
   integraciones de medios e IA siguen pendientes. Los esquemas de contrato,
   las tablas o los marcadores por sí solos no habilitan esas operaciones.

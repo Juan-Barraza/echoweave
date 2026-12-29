@@ -7,6 +7,8 @@ const errors = {
   NOT_FOUND: [404, "Not found"],
   CONFLICT: [409, "Request conflicts with an existing operation"],
   INVITE_GONE: [410, "Invitation unavailable"],
+  TOO_LARGE: [413, "Content too large"],
+  INVALID_MEDIA: [422, "Invalid media"],
   QUOTA: [429, "Too many requests"],
   UNAVAILABLE: [503, "Service unavailable"],
 } as const satisfies Partial<Record<ApiError["error"]["code"], readonly [number, string]>>;

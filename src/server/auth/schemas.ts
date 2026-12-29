@@ -25,6 +25,10 @@ export async function parseBody<T>(request: Request, schema: z.ZodType<T>): Prom
     throw new HttpError("INVALID_INPUT");
   }
   const parsed = schema.safeParse(await request.json().catch(() => undefined));
-  if (!parsed.success) throw new HttpError("INVALID_INPUT");
+  if (!parsed.success) {
+    const oversized = parsed.error.issues.some((issue) =>
+      issue.code === "too_big" && issue.path[0] === "text");
+    throw new HttpError(oversized ? "TOO_LARGE" : "INVALID_INPUT");
+  }
   return parsed.data;
 }

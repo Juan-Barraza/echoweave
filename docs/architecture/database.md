@@ -8,6 +8,8 @@ archivo en el historial de Amplify. La [003](../../migrations/20261229010035_enf
 añade la cuota de creación, idempotencia y lecturas para la [API de cápsulas](capsules-api.md).
 La [004](../../migrations/20261229140357_secure_invitations_membership_limits_and_opening_eligibility.sql)
 incorpora [invitaciones](invitations-api.md), capacidad y consentimiento de apertura.
+La [005 completa](../../migrations/20261229162844_secure_contribution_receipts_and_private_operations.sql)
+añade recibos y RPC para [aportes privados](contributions-api.md).
 Auth gestiona las identidades. El contrato [v1](../equipo/CONTRATO_V1.md)
 sigue en revisión. El servidor convertirá UUID a identificadores opacos,
 `snake_case` a `camelCase` y `timestamptz` a ISO 8601 UTC. Los tipos de base
@@ -22,6 +24,7 @@ erDiagram
     MEMBERSHIPS ||--o{ CONTRIBUTIONS : escribe
     MEMBERSHIPS ||--o{ MEDIA_UPLOADS : registra
     CONTRIBUTIONS ||--|{ CONTRIBUTION_VERSIONS : conserva
+    CONTRIBUTIONS ||--o| CONTRIBUTION_RECEIPTS : identifica
     CONTRIBUTIONS o|--|| CONTRIBUTION_VERSIONS : vigente
     MEDIA_UPLOADS o|--o{ CONTRIBUTION_VERSIONS : adjunta
     AUTH_USER {
@@ -74,6 +77,11 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         timestamptz withdrawn_at
+    }
+    CONTRIBUTION_RECEIPTS {
+        bytea request_hash PK
+        bytea body_hash
+        uuid contribution_id FK,UK
     }
     CONTRIBUTION_VERSIONS {
         uuid contribution_id PK,FK
@@ -249,8 +257,8 @@ pertenencia, rol, estado y alcance antes de usar privilegios.
 | Actor | Aportes | Versiones | Cargas | RPC de aportes |
 | --- | --- | --- | --- | --- |
 | `PUBLIC` y `anon` | Nada | Nada | Nada | No |
-| `authenticated` | Propios activos con membresía activa | Solo la vigente de esos aportes | Nada | No |
-| `service_role` | Lectura, alta y cambio de estado o versión | Lectura e inserción | Lectura, alta y resultado de validación | Sí |
+| `authenticated` | Propios activos con membresía activa | Solo la vigente de esos aportes | Nada | Solo `list_my_contributions` |
+| `service_role` | Lectura, alta y cambio de estado o versión | Lectura e inserción | Lectura, alta y resultado de validación | Mutaciones y bloqueo |
 
 La política de versiones consulta los aportes visibles, que consultan
 membresías. El organizador carece de privilegios especiales. El autor solo
@@ -261,12 +269,23 @@ claves de objeto o información de procesamiento. Compartir al abrir requiere
 una proyección futura autorizada, sin ampliar la lectura directa.
 Los triggers aplican integridad también a las escrituras del rol de servidor.
 
+## Recibos y permisos de la 005
+
+`contribution_receipts` tiene RLS con denegación por defecto. Solo
+`service_role` entre los roles de aplicación puede leer e insertar. La PK
+identifica el intento por cápsula, autor y clave. La FK única liga el recibo
+al aporte. El borrado en cascada se limita a la purga administrativa del
+padre. La retirada HTTP conserva tanto el recibo como las versiones.
+`create_contribution_once` resuelve el reintento bajo bloqueo antes de
+consumir cupo y llama a `create_contribution`. `edit_own_contribution`
+verifica autoría y membresía antes de distinguir una versión obsoleta.
+Las dos funciones comparten `lock_contribution_capsule`. La lectura agrega
+solo las columnas concedidas al JWT en una consulta ordenada por UUID.
+
 ## Pendiente en servicios
 
-- Validar consentimiento, origen y sesión en las futuras mutaciones.
-- Adaptar a HTTP v1 la fila devuelta por cada RPC y los errores internos.
-  Verificar autorización antes de distinguir 409 por versión y 429 por cupo.
-  No reenviar errores SQL ni registros internos al cliente.
+- Mantener en las futuras mutaciones las comprobaciones de origen, sesión,
+  autorización y consentimiento, sin reenviar errores SQL al navegador.
 - En S3 privado, generar una clave nueva para cuarentena, inspeccionar
   bytes reales, formato WAV PCM mono 16 kHz de 16 bits y duración, aprobar
   una clave final protegida y autorizar cada lectura y firma temporal.

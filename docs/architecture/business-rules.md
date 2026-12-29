@@ -50,11 +50,26 @@ requiere que el organizador sea uno de los dos autores en un grupo.
 aporte, revocación, roles, estados y participantes pendientes. El progreso
 público de la sesión no identifica a nadie ni incluye permisos individuales.
 
+## Aportes privados
+
+El [autor](contributions-api.md) puede crear y editar en `DRAFT` o
+`COLLECTING` con membresía activa. Cada edición conserva el medio y añade
+una versión con su consentimiento. Solo el dueño con membresía activa puede
+leer su versión actual. El dueño conserva la retirada tras una baja o cierre.
+El recibo original no permite reactivar el aporte.
+
 ## Pendiente para las siguientes fases
+
+**Propuesta sin implementar.** Evaluar la apertura individual desde
+`COLLECTING` solo si el organizador es la única persona activa, nunca entró
+otra persona, no hay invitaciones pendientes vigentes y existe un aporte
+activo propio. Revisar historial de membresías, consentimiento y concurrencia
+con aceptaciones antes de cambiar la regla y añadir pruebas específicas.
+Actualmente se exigen dos autores con consentimiento en `COLLECTING`.
 
 `canOpen` es informativo. El futuro cierre transaccional tendrá que verificar
 otra vez organizador, membresía, estado, versión, bajas y consentimiento vigente.
 Solo podrán incluirse fuentes autorizadas. La apertura interna no implica
 publicación pública. Se mantienen pendientes el endpoint de apertura, las
-rutas HTTP de aportes, la gestión de participantes y la interfaz de aceptación.
+rutas HTTP de cargas, la gestión de participantes y la interfaz de aceptación.
 Consultar la [evidencia de pruebas](../evidence/aws-amplify-v3.md).

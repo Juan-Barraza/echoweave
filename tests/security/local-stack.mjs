@@ -63,9 +63,9 @@ export function openStack() {
   function registrationEmail(suffix) {
     check(/^[a-z]+$/.test(suffix), "Expected test account suffix");
     const email = `ew-${run}-${suffix}@example.com`;
-    const exists = () => sql(`SELECT id FROM auth."user" WHERE email = '${email}'`).length > 0;
-    check(!exists(), "Test address already exists");
-    registrations.push({ email, exists });
+    const lookup = () => sql(`SELECT id FROM auth."user" WHERE email = '${email}'`)[0]?.id;
+    check(!lookup(), "Test address already exists");
+    registrations.push({ email, lookup });
     return email;
   }
 
@@ -134,6 +134,19 @@ export function openStack() {
   function cleanup({ contributions = false, invitations = false } = {}) {
     // Match even a partial RPC result whose UUID never reached the caller.
     const errors = [];
+    // HTTP registration can succeed even if the client loses its response.
+    // Resolve only the unique addresses reserved for this test before purging.
+    for (const { email, lookup } of registrations) {
+      try {
+        const id = lookup();
+        if (!id) continue;
+        check(/^[a-zA-Z0-9_-]+$/.test(id), "Unexpected registration identity");
+        identities.push(id);
+        accounts.push(email);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
     if (identities.length) {
       const ids = identities.map((id) => `'${id}'`).join(",");
       const owned = `SELECT id FROM public.capsules WHERE title = '${run}' AND organizer_id IN (${ids})`;
@@ -157,13 +170,6 @@ export function openStack() {
           DELETE FROM public.memberships WHERE capsule_id IN (${owned}) AND user_id IN (${ids});
           DELETE FROM public.capsules WHERE id IN (${owned});
           COMMIT;`);
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    for (const { email, exists } of registrations) {
-      try {
-        if (exists()) accounts.push(email);
       } catch (error) {
         errors.push(error);
       }

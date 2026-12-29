@@ -3,17 +3,18 @@ import { z } from "zod";
 import { Responses, type RequestBody } from "@/contracts/v1";
 import type { AuthUser } from "../auth/schemas";
 import { HttpError } from "../http/errors";
+import { idempotencyKey, uuid } from "../http/input";
 import { insertCapsule, listForUser, progressForMember } from "./repository";
 
 export async function createCapsule(
   user: AuthUser, input: RequestBody<"createCapsule">, key: string | null,
 ) {
-  if (!key?.trim() || key.includes(",") || input.title.includes("\0") || input.prompt.includes("\0")) {
+  if (input.title.includes("\0") || input.prompt.includes("\0")) {
     throw new HttpError("INVALID_INPUT");
   }
   const name = user.name.trim();
   const displayName = name && !name.includes("@") ? name : "Organizador";
-  const id = await insertCapsule(user.id, displayName, input, key);
+  const id = await insertCapsule(user.id, displayName, input, idempotencyKey(key));
   // Replays return the creation receipt even after the capsule has changed.
   return Responses.createCapsule.parse({ id: z.guid().parse(id), version: 1, status: "DRAFT" });
 }
@@ -23,8 +24,7 @@ export async function listCapsules(user: AuthUser) {
 }
 
 export async function capsuleProgress(user: AuthUser, id: string) {
-  if (!z.guid().safeParse(id).success) throw new HttpError("INVALID_INPUT");
-  const row = await progressForMember(user.id, id);
+  const row = await progressForMember(user.id, uuid(id));
   const { title, prompt, status, version, submitted_count: submittedCount, member_count: memberCount } = row;
   return Responses.progress.parse({
     id: row.id, title, prompt, status, version, submittedCount, memberCount, canOpen: row.can_open,

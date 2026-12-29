@@ -70,6 +70,32 @@ export type Database = {
           },
         ]
       }
+      contribution_receipts: {
+        Row: {
+          body_hash: string
+          contribution_id: string
+          request_hash: string
+        }
+        Insert: {
+          body_hash: string
+          contribution_id: string
+          request_hash: string
+        }
+        Update: {
+          body_hash?: string
+          contribution_id?: string
+          request_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contribution_receipts_contribution_id_fkey"
+            columns: ["contribution_id"]
+            isOneToOne: true
+            referencedRelation: "contributions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contribution_versions: {
         Row: {
           contribution_id: string
@@ -392,6 +418,21 @@ export type Database = {
           version: number
         }[]
       }
+      create_contribution_once: {
+        Args: {
+          p_capsule_id: string
+          p_key: string
+          p_kind: string
+          p_owner_id: string
+          p_share_on_open: boolean
+          p_text: string
+          p_upload_id?: string
+        }
+        Returns: {
+          id: string
+          version: number
+        }[]
+      }
       edit_contribution: {
         Args: {
           p_capsule_id: string
@@ -406,7 +447,31 @@ export type Database = {
           version: number
         }[]
       }
+      edit_own_contribution: {
+        Args: {
+          p_capsule_id: string
+          p_expected_version: number
+          p_id: string
+          p_owner_id: string
+          p_share_on_open: boolean
+          p_text: string
+        }
+        Returns: {
+          id: string
+          version: number
+        }[]
+      }
       list_my_capsules: { Args: never; Returns: Json }
+      list_my_contributions: {
+        Args: { p_capsule_id: string }
+        Returns: {
+          items: Json
+        }[]
+      }
+      lock_contribution_capsule: {
+        Args: { p_capsule_id: string; p_owner_id: string }
+        Returns: string
+      }
       lock_invitation_capsule: {
         Args: { p_capsule_id: string; p_user_id: string }
         Returns: string

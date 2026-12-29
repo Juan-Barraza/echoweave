@@ -2,15 +2,10 @@ import "server-only";
 import { z } from "zod";
 import { Responses } from "@/contracts/v1";
 import type { AuthUser } from "../auth/schemas";
-import { HttpError } from "../http/errors";
+import { uuid } from "../http/input";
 import { invitationOrigin } from "../http/response";
 import { insertInvitation, joinCapsule, markRevoked } from "./repository";
 import { invitationDigest, issueToken } from "./token";
-
-function uuid(value: string) {
-  if (!z.guid().safeParse(value).success) throw new HttpError("INVALID_INPUT");
-  return value.toLowerCase();
-}
 
 export async function createInvite(user: AuthUser, id: string, key: string | null, origin: string) {
   const capsuleId = uuid(id);
