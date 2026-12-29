@@ -7,7 +7,8 @@ export function authConfig() {
   const publishableKey = process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY;
   if (!endpoint || !publishableKey) throw new HttpError("UNAVAILABLE");
   const url = new URL(endpoint);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback(url))) {
+  if (url.username || url.password || url.pathname !== "/" || url.search || url.hash ||
+      (url.protocol !== "https:" && !(url.protocol === "http:" && loopback(url)))) {
     throw new HttpError("UNAVAILABLE");
   }
   return { baseUrl: endpoint.replace(/\/$/, "") + "/auth", publishableKey, origin: url.origin };

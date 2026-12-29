@@ -36,6 +36,14 @@ export function loopbackOrigin(endpoint) {
   return url.origin;
 }
 
+export function frontendOrigin() {
+  const { frontend_server: frontend } = JSON.parse(readFileSync("amplify.local.json", "utf8")).local;
+  check(Number.isInteger(frontend?.port), "Expected the Amplify local frontend");
+  const origin = `http://localhost:${frontend.port}`;
+  loopbackOrigin(origin);
+  return origin;
+}
+
 export function openStack() {
   const config = JSON.parse(readFileSync("amplify.local.json", "utf8"));
   const origin = loopbackOrigin(config.local.endpoint);
@@ -107,7 +115,7 @@ export function openStack() {
     const { token } = await session.json();
     check(token, "Missing local session");
     identities.push(user.id);
-    return { name, id: user.id, token };
+    return { name, id: user.id, token, cookie };
   }
 
   async function api(actor, path, status, method = "GET", body) {

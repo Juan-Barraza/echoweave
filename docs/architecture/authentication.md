@@ -94,14 +94,15 @@ en `X-Request-Id`. El cuerpo de error se valida con `ErrorSchema`.
 3. En cada operación privada, [requireUser()](../../src/server/auth/require-user.ts)
    lee la cabecera original para detectar duplicados y conserva solo la cookie
    nativa. Crea una instancia por solicitud de `createServerAuth` y valida la
-   identidad con `getUser()` en `/auth/get-session`. Se evita solicitar el JWT
-   de `getSession()`. El SDK 1.0.0 reserva `setCookies` para el almacén de tokens
+   identidad con `getUser()` en `/auth/get-session`. Solo el [listado de cápsulas](capsules-api.md)
+   solicita además el JWT de `getSession()` para consultar con RLS.
+   El SDK 1.0.0 reserva `setCookies` para el almacén de tokens
    del cliente. El transporte de esta integración recoge las renovaciones y
    borrados nativos que devuelve la lectura. El proveedor decide su vigencia.
 4. Usa el helper dentro de un Route Handler que pueda escribir cookies. Envuelve
    la operación en `privateResponse` y añade `checkOrigin(request)` antes de
    mutar. Usa exclusivamente el `id` validado para comprobar permisos de negocio.
-   Quedan pendientes membresía, rol y alcance por recurso. Un proxy no concede acceso.
+   Cada servicio debe verificar membresía, rol y alcance por recurso.
 5. El cierre revoca la sesión presentada en Amplify y fija `Max-Age=0` para
    esa cookie. No cierra todas las sesiones del usuario. Sin cookie devuelve
    401. Ante un fallo del proveedor no confirma el cierre ni borra la cookie
