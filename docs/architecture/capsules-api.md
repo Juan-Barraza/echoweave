@@ -1,4 +1,4 @@
-# API de cápsulas · fase 5
+# API de cápsulas · fases 5 y 6
 
 El [contrato v1](../equipo/CONTRATO_V1.md) sigue pendiente de aprobación del
 equipo. Las tres rutas usan los [esquemas vigentes](../../src/contracts/v1.ts).
@@ -27,7 +27,7 @@ sequenceDiagram
         A-->>H: JWT efímero
         H->>D: JWT · list_my_capsules con RLS
     else Progreso
-        H->>D: SigV4 · capsule_progress con UUID e identidad
+        H->>D: SigV4 · capsule_progress_v2 con UUID e identidad
         D->>D: Comprobar membresía y agregar en una sola consulta
     end
     D-->>H: Resultado de la RPC
@@ -37,7 +37,8 @@ sequenceDiagram
 
 Los [handlers](../../src/app/api/capsules/) aplican los controles HTTP y de
 [sesión](authentication.md). El [servicio](../../src/server/capsules/service.ts)
-decide nombre, umbral y proyección. El [repositorio](../../src/server/capsules/repository.ts)
+decide nombre y proyección. PostgreSQL evalúa el umbral de apertura.
+El [repositorio](../../src/server/capsules/repository.ts)
 usa argumentos de RPC tipados por [gen-types](../../src/server/db.types.ts).
 El [cliente](../../src/server/db/client.ts) se crea por solicitud, solo en servidor,
 sin caché ni redirecciones. El transporte limita cada envío a diez segundos.
@@ -123,7 +124,7 @@ La clave queda acotada al creador y a esta operación mientras exista la fila.
    El nombre sale de Auth, recortado. Si está vacío o contiene `@`, se usa
    «Organizador». El recibo describe el alta original, aun si ahora hay otra versión.
 
-**Decisión provisional.** Todas las cápsulas existentes del creador ocupan
+**Regla aprobada del MVP.** Todas las cápsulas existentes del creador ocupan
 cupo, incluidas las archivadas. Participar en otra cápsula, revocar a un miembro
 o retirar aportes no altera esa cuota. V1 no define retirada de cápsulas ni
 retención de recibos tras un borrado físico. Los roles de la app no pueden borrar.
@@ -135,18 +136,20 @@ activas en la misma instantánea SQL. Una revocación confirmada antes de la
 consulta excluye al participante. La PK por persona y cápsula permite contar
 una vez a cada persona, incluido el organizador. `submittedCount` cuenta las
 marcas `has_submitted` verdaderas. El trigger de la 002 las actualiza al crear
-y retirar. No se consultan relatos, versiones, invitaciones ni archivos.
-El rol de quien consulta se usa en servidor y queda fuera del JSON.
+y retirar. La 004 añade `capsule_progress_v2`, que invoca la función anterior
+y calcula la elegibilidad en la misma sentencia. Para grupos cruza solo
+identificadores, estado, versión actual y el permiso `share_on_open` vigente.
+El rol y los permisos individuales quedan fuera del JSON. Nunca lee el texto
+de los aportes ni datos de archivos o invitaciones.
 
 | Condición del organizador activo | `canOpen` |
 | --- | --- |
-| `DRAFT` individual, una persona con envío | true |
-| `COLLECTING`, al menos dos personas activas con envío | true |
+| `DRAFT` individual con aporte activo propio | true |
+| `COLLECTING`, dos o más autores activos distintos con aporte activo y consentimiento vigente | true |
 | Otros casos, incluidos `PROCESSING`, `OPENED`, `ARCHIVED` | false |
 
-Para un participante siempre es falso. El mínimo grupal de dos voces es
-provisional. V1 permite una voz individual y deja sin precisar el umbral
-grupal. No se exige unanimidad. El indicador orienta la interfaz, no otorga
+Para un participante siempre es falso. Las [reglas del MVP](business-rules.md)
+permiten personas pendientes. El indicador orienta la interfaz, no otorga
 permiso de publicación. El futuro cierre deberá revalidar rol, estado, versión,
 bajas y consentimiento de cada fuente antes de producir una instantánea.
 
@@ -177,7 +180,7 @@ aws amplifygen3 local run
 
 # En otra terminal, comprueba los tres servicios sin imprimir la clave.
 (aws amplifygen3 local status | ConvertFrom-Json).data.services
-# Confirma las tres migraciones, pending vacío y drift nulo.
+# Confirma las cuatro migraciones, pending vacío y drift nulo.
 aws amplifygen3 local migration list
 # Busca errores del esquema. Se espera una lista vacía.
 aws amplifygen3 local db lint --level error

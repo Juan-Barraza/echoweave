@@ -29,6 +29,27 @@ Coordina con los responsables antes de modificar áreas ajenas o compartidas.
 Evita URLs duplicadas entre grupos del App Router. Retira cada `.gitkeep`
 cuando su carpeta reciba contenido. Conserva `migrations/` libre de marcadores.
 
+## Arquitectura del backend
+
+Antes de tocar la API, lee la [guía de arquitectura](docs/architecture/backend-architecture.md).
+EchoWeave es un monolito modular Next.js organizado por funcionalidad
+(*Package by Feature*).
+
+- Mantén los Route Handlers de `src/app/api/` pequeños. Valida el origen en
+  mutaciones, verifica la sesión en operaciones protegidas, valida la entrada
+  y serializa la respuesta con los helpers de `src/server/http/`.
+- Agrupa orquestación, reglas y autorización específica en
+  `src/server/<funcionalidad>/service.ts`. Mantén el acceso a datos y las RPC
+  parametrizadas en el `repository.ts` del mismo módulo. Sigue los ejemplos de
+  `capsules/` e `invitations/`. No recrees `src/server/services/` ni
+  `src/server/repositories/` sin una decisión arquitectónica documentada.
+- Reutiliza `auth/` para identidad y `db/` para la Data API. Prefiere JWT y
+  RLS cuando basten. Con `service_role`, verifica explícitamente la autorización
+  y conserva las garantías transaccionales en PostgreSQL.
+- Reserva `authorization/` para políticas compartidas que realmente necesiten
+  varios módulos y `aws/` para futuras integraciones de servidor. Conserva sus
+  marcadores hasta que tengan una implementación real.
+
 ## Contratos y límites
 
 `src/contracts/v1.ts` sigue pendiente de aprobación por los cuatro según

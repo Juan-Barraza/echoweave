@@ -3,10 +3,28 @@
 Next.js starter for AWS Amplify Your Ideas. The seven routes are placeholders.
 The optional Amplify Gen 3 local stack provides PostgreSQL, Auth and a Data API.
 The UI does not sign users in or read the database. The server exposes
-[four Auth endpoints](docs/architecture/authentication.md) and
-[capsule creation, list and progress](docs/architecture/capsules-api.md).
-The [three database migrations](docs/architecture/database.md) target Amplify
-Gen 3. Invitations, contributions and opening have no HTTP handlers yet.
+[four Auth endpoints](docs/architecture/authentication.md),
+[capsule creation, list and progress](docs/architecture/capsules-api.md)
+and [invitation issuance, acceptance and revocation](docs/architecture/invitations-api.md).
+The [four database migrations](docs/architecture/database.md) target Amplify
+Gen 3. See [MVP rules](docs/architecture/business-rules.md) for consent and
+capacity. Contribution and opening endpoints remain future work.
+
+## Backend architecture
+
+EchoWeave is a modular Next.js monolith organized by feature (Package by
+Feature). Route Handlers in `src/app/api/` handle HTTP, origin and session
+checks, input validation and serialization. Keep business rules in
+`src/server/<feature>/service.ts` and data access in the same feature's
+`repository.ts`. Follow [capsules](src/server/capsules/) and
+[invitations](src/server/invitations/). Reintroducing global `services/` or
+`repositories/` under `src/server/` requires a documented architecture decision.
+
+Use `auth/`, `db/` and `http/` for shared server capabilities and
+`src/contracts/` for shared Zod schemas. The `authorization/` and `aws/`
+directories are reserved for future use. The [backend guide](docs/architecture/backend-architecture.md)
+explains request flows, database permissions, local invitation keys and
+cookie scope across development hosts.
 
 ## Frontend only (default)
 

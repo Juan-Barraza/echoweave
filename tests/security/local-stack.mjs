@@ -131,7 +131,7 @@ export function openStack() {
     return data;
   }
 
-  function cleanup({ contributions = false } = {}) {
+  function cleanup({ contributions = false, invitations = false } = {}) {
     // Match even a partial RPC result whose UUID never reached the caller.
     const errors = [];
     if (identities.length) {
@@ -152,7 +152,8 @@ export function openStack() {
           $cleanup$;` : "";
         sql(`BEGIN;
           ${purge}
-          DELETE FROM public.invitations WHERE capsule_id IN (${owned}) AND token_hash = '${digest}';
+          DELETE FROM public.invitations WHERE capsule_id IN (${owned})
+            ${invitations ? "" : "AND token_hash = '" + digest + "'"};
           DELETE FROM public.memberships WHERE capsule_id IN (${owned}) AND user_id IN (${ids});
           DELETE FROM public.capsules WHERE id IN (${owned});
           COMMIT;`);

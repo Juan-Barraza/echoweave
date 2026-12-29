@@ -25,7 +25,7 @@ BEGIN
     END;
     FOREACH invalid_assignment IN ARRAY ARRAY[
         'title = '' ''', 'prompt = chr(9)', 'version = 0', 'snapshot_version = 0',
-        'snapshot_version = 2', 'status = ''MANUAL''', 'status = ''OPENED''',
+        'snapshot_version = version + 1', 'status = ''MANUAL''', 'status = ''OPENED''',
         'opened_at = now()', 'archived_at = now()', 'organizer_id = ''other'''
     ] LOOP
         BEGIN

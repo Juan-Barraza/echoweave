@@ -172,6 +172,7 @@ export type Database = {
           created_at: string
           expires_at: string
           id: string
+          request_hash: string | null
           revoked_at: string | null
           token_hash: string
           used_at: string | null
@@ -181,6 +182,7 @@ export type Database = {
           created_at?: string
           expires_at: string
           id?: string
+          request_hash?: string | null
           revoked_at?: string | null
           token_hash: string
           used_at?: string | null
@@ -190,6 +192,7 @@ export type Database = {
           created_at?: string
           expires_at?: string
           id?: string
+          request_hash?: string | null
           revoked_at?: string | null
           token_hash?: string
           used_at?: string | null
@@ -269,6 +272,7 @@ export type Database = {
           display_name: string
           has_submitted: boolean
           joined_at: string
+          member_slot: number | null
           revoked_at: string | null
           role: string
           user_id: string
@@ -278,6 +282,7 @@ export type Database = {
           display_name: string
           has_submitted?: boolean
           joined_at?: string
+          member_slot?: number | null
           revoked_at?: string | null
           role: string
           user_id: string
@@ -287,6 +292,7 @@ export type Database = {
           display_name?: string
           has_submitted?: boolean
           joined_at?: string
+          member_slot?: number | null
           revoked_at?: string | null
           role?: string
           user_id?: string
@@ -306,6 +312,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_capsule_invitation: {
+        Args: {
+          p_display_name: string
+          p_token_hash: string
+          p_user_id: string
+        }
+        Returns: string
+      }
       capsule_progress: {
         Args: { p_capsule_id: string; p_user_id: string }
         Returns: {
@@ -317,6 +331,32 @@ export type Database = {
           submitted_count: number
           title: string
           version: number
+        }[]
+      }
+      capsule_progress_v2: {
+        Args: { p_capsule_id: string; p_user_id: string }
+        Returns: {
+          caller_role: string
+          can_open: boolean
+          id: string
+          member_count: number
+          prompt: string
+          status: string
+          submitted_count: number
+          title: string
+          version: number
+        }[]
+      }
+      create_capsule_invitation: {
+        Args: {
+          p_capsule_id: string
+          p_request_hash: string
+          p_token_hash: string
+          p_user_id: string
+        }
+        Returns: {
+          expires_at: string
+          invite_id: string
         }[]
       }
       create_capsule_once: {
@@ -367,6 +407,14 @@ export type Database = {
         }[]
       }
       list_my_capsules: { Args: never; Returns: Json }
+      lock_invitation_capsule: {
+        Args: { p_capsule_id: string; p_user_id: string }
+        Returns: string
+      }
+      revoke_capsule_invitation: {
+        Args: { p_capsule_id: string; p_invite_id: string; p_user_id: string }
+        Returns: undefined
+      }
       withdraw_contribution: {
         Args: { p_capsule_id: string; p_id: string; p_owner_id: string }
         Returns: undefined

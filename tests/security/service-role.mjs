@@ -51,7 +51,7 @@ try {
   await api(owner, invitePath, 403);
   const capsulePath = `capsules?id=eq.${id}&select=id,status`;
   const visible = await api(owner, capsulePath, 200);
-  check(visible.length === 1 && visible[0].id === id && visible[0].status === "DRAFT", "Owner cannot read draft");
+  check(visible.length === 1 && visible[0].id === id && visible[0].status === "COLLECTING", "Missing invitation transition");
   check((await api(outsider, capsulePath, 200)).length === 0, "Outsider saw draft");
   await api(outsider, `rpc/${rpc}`, 403, "POST", args(outsider));
 
@@ -62,7 +62,7 @@ try {
   await signed("DELETE capsules", service.from("capsules").delete().eq("id", id), 403, "42501");
   check((await signed("GET retained invitation", invites())).length === 1, "Invitation disappeared");
   check((await signed("GET retained organizer", members())).length === 1, "Membership disappeared");
-  check((await signed("GET retained draft", capsules())).length === 1, "Capsule disappeared");
+  check((await signed("GET retained capsule", capsules())).length === 1, "Capsule disappeared");
 
   // The capsule insert succeeds first. A blank display name fails the membership insert.
   await signed("POST invalid RPC", service.rpc(rpc, {

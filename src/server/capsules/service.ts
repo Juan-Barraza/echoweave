@@ -26,12 +26,7 @@ export async function capsuleProgress(user: AuthUser, id: string) {
   if (!z.guid().safeParse(id).success) throw new HttpError("INVALID_INPUT");
   const row = await progressForMember(user.id, id);
   const { title, prompt, status, version, submitted_count: submittedCount, member_count: memberCount } = row;
-  // Advisory only. Opening must recheck the version and each source's consent.
-  const canOpen = row.caller_role === "ORGANIZER" && (
-    (status === "DRAFT" && memberCount === 1 && submittedCount === 1) ||
-    (status === "COLLECTING" && submittedCount >= 2)
-  );
   return Responses.progress.parse({
-    id: row.id, title, prompt, status, version, submittedCount, memberCount, canOpen,
+    id: row.id, title, prompt, status, version, submittedCount, memberCount, canOpen: row.can_open,
   });
 }

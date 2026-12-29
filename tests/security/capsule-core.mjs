@@ -9,8 +9,9 @@ async function visibility(actor, role) {
   const rows = await api(actor, `capsules?id=eq.${capsule}&select=id,status,version`, 200);
   const members = await api(actor, `memberships?capsule_id=eq.${capsule}&select=user_id,role,has_submitted`, 200);
   if (role) {
-    check(rows.length === 1 && rows[0].id === capsule && rows[0].status === "DRAFT"
-      && rows[0].version === 1, "Invalid capsule visibility or defaults");
+    // 004 transitions on the first invitation, including direct fixture inserts.
+    check(rows.length === 1 && rows[0].id === capsule && rows[0].status === "COLLECTING"
+      && rows[0].version === 2, "Invalid capsule visibility or invitation transition");
     check(members.length === 1 && members[0].user_id === actor.id
       && members[0].role === role && members[0].has_submitted === false, "Expected own membership only");
   } else {

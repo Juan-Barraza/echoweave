@@ -128,7 +128,7 @@ it.each([
 ] as const)("projects %s for %s (%i members, %i submitted)", async (status, role, members, submitted, canOpen) => {
   verified().mockResolvedValueOnce(Response.json([{
     id, ...input, status, version: 4, caller_role: role, member_count: members, submitted_count: submitted,
-    extra: "private",
+    can_open: canOpen, extra: "private",
   }]));
   const result = await read();
   expect(result.status).toBe(200);
