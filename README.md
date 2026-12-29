@@ -2,8 +2,10 @@
 
 Next.js starter for AWS Amplify Your Ideas. The seven routes are placeholders.
 The optional Amplify Gen 3 local stack provides PostgreSQL, Auth and a Data API.
-The UI does not sign users in or read the database. There are no business
-tables, media pipelines, business endpoints or cloud deployments in this setup.
+The UI does not sign users in or read the database. The server exposes
+[four Auth endpoints](docs/architecture/authentication.md) and the repository
+includes [two database migrations](docs/architecture/database.md).
+Business endpoints, media pipelines and cloud deployment are outside this setup.
 
 ## Frontend only (default)
 

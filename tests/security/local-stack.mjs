@@ -50,6 +50,16 @@ export function openStack() {
   const accounts = [];
   const identities = [];
   const sql = (statement) => local(["db", "query", statement]);
+  const registrations = [];
+
+  function registrationEmail(suffix) {
+    check(/^[a-z]+$/.test(suffix), "Expected test account suffix");
+    const email = `ew-${run}-${suffix}@example.com`;
+    const exists = () => sql(`SELECT id FROM auth."user" WHERE email = '${email}'`).length > 0;
+    check(!exists(), "Test address already exists");
+    registrations.push({ email, exists });
+    return email;
+  }
 
   function request(input, options) {
     const url = new URL(input instanceof Request ? input.url : input, origin);
@@ -142,6 +152,13 @@ export function openStack() {
         errors.push(error);
       }
     }
+    for (const { email, exists } of registrations) {
+      try {
+        if (exists()) accounts.push(email);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
     for (const email of accounts) {
       try {
         local(["backend", "user", "delete", "--email", email, "--yes"]);
@@ -153,5 +170,5 @@ export function openStack() {
     console.log(`Removed ${accounts.length} local test accounts`);
   }
 
-  return { origin, run, digest, request, sql, signIn, api, signedClient, cleanup };
+  return { origin, run, digest, request, sql, signIn, api, signedClient, registrationEmail, cleanup };
 }

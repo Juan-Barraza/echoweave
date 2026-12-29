@@ -1,0 +1,20 @@
+import type { ApiError } from "@/contracts/v1";
+
+const errors = {
+  INVALID_INPUT: [400, "Invalid input"],
+  UNAUTHENTICATED: [401, "Authentication required"],
+  FORBIDDEN: [403, "Forbidden"],
+  CONFLICT: [409, "Registration could not be completed"],
+  QUOTA: [429, "Too many requests"],
+  UNAVAILABLE: [503, "Service unavailable"],
+} as const satisfies Partial<Record<ApiError["error"]["code"], readonly [number, string]>>;
+
+export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(readonly code: keyof typeof errors) {
+    const [status, message] = errors[code];
+    super(message);
+    this.status = status;
+  }
+}
