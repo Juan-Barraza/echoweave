@@ -1,4 +1,4 @@
-// Run separately against Next.js from Amplify local run, with migration 003.
+// Run separately against Next.js from Amplify local run, with migration 004.
 import { randomUUID } from "node:crypto";
 import { check, frontendOrigin, openStack } from "./local-stack.mjs";
 
@@ -125,13 +125,17 @@ try {
     check(row.status === status && row.version === version && row.memberCount === memberCount
       && row.submittedCount === submittedCount && row.canOpen === canOpen, "Incorrect " + status + " progress");
   }
-  const contribute = async (actor) => (await fixture(db.rpc("create_contribution", {
-    p_capsule_id: id, p_owner_id: actor.id, p_kind: "TEXT", p_text: "private-story", p_share_on_open: false,
+  const contribute = async (actor, consent = false) => (await fixture(db.rpc("create_contribution", {
+    p_capsule_id: id, p_owner_id: actor.id, p_kind: "TEXT", p_text: "private-story", p_share_on_open: consent,
   })))[0].id;
+  const consent = (item, expected, share) => fixture(db.rpc("edit_contribution", {
+    p_capsule_id: id, p_owner_id: a.id, p_id: item, p_expected_version: expected,
+    p_text: "private-story", p_share_on_open: share,
+  }));
   await progress(a, "DRAFT", 1, 1, 0, false);
-  await contribute(a);
+  const own = await contribute(a);
   await progress(a, "DRAFT", 2, 1, 1, true);
-  // Local membership fixtures until invitations exist. No HTTP opening or contribution route.
+  // Direct fixtures isolate progress. invitations-api.mjs covers the actual join flow.
   const transition = (status, dates = {}) => fixture(db.from("capsules").update({ status, ...dates }).eq("id", id));
   const join = (actor) => fixture(db.from("memberships").insert({
     capsule_id: id, user_id: actor.id, role: "MEMBER", display_name: actor.name,
@@ -143,16 +147,24 @@ try {
     && asB[0].status === "COLLECTING" && !asC.length, "List isolation");
   await progress(a, "COLLECTING", 2, 2, 1, false);
   const contributions = [];
-  for (let i = 0; i < 3; i++) contributions.push(await contribute(b));
-  await progress(a, "COLLECTING", 5, 2, 2, true);
+  for (let i = 0; i < 3; i++) contributions.push(await contribute(b, true));
+  // Three consenting contributions from B still give only one consenting author.
+  await progress(a, "COLLECTING", 5, 2, 2, false);
   await progress(b, "COLLECTING", 5, 2, 2, false);
+  await consent(own, 1, true);
+  await progress(a, "COLLECTING", 6, 2, 2, true);
+  await progress(b, "COLLECTING", 6, 2, 2, false);
+  await consent(own, 2, false);
+  await progress(a, "COLLECTING", 7, 2, 2, false);
+  await consent(own, 3, true);
+  await progress(a, "COLLECTING", 8, 2, 2, true);
   for (const item of contributions) await fixture(db.rpc("withdraw_contribution", {
     p_capsule_id: id, p_owner_id: b.id, p_id: item,
   }));
-  await progress(a, "COLLECTING", 8, 2, 1, false);
-  await contribute(b);
+  await progress(a, "COLLECTING", 11, 2, 1, false);
+  await contribute(b, true);
   await join(c);
-  await progress(a, "COLLECTING", 9, 3, 2, true);
+  await progress(a, "COLLECTING", 12, 3, 2, true);
   for (const attempt of [key, randomUUID(), randomUUID()]) {
     await http(b, 201, { body: input, key: attempt });
   }
@@ -162,13 +174,14 @@ try {
   check(await http(b, 404, { id }) === unavailable, "Revoked access");
   const remaining = await http(b, 200);
   check(remaining.length === 3 && !remaining.some((row) => row.id === id), "Revoked list");
-  await progress(a, "COLLECTING", 9, 2, 1, false);
-  await contribute(c);
+  await progress(a, "COLLECTING", 12, 2, 1, false);
+  await contribute(c, true);
+  await progress(a, "COLLECTING", 13, 2, 2, true);
   for (const status of ["PROCESSING", "OPENED", "ARCHIVED"]) {
     const dates = status === "OPENED" ? { opened_at: new Date().toISOString() }
       : status === "ARCHIVED" ? { archived_at: new Date().toISOString() } : {};
     await transition(status, dates);
-    await progress(a, status, 10, 2, 2, false);
+    await progress(a, status, 13, 2, 2, false);
   }
   await http(a, 429, { body: input });
   check(await replay() === id, "Receipt after archiving");

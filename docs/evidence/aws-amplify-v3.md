@@ -1,4 +1,92 @@
-# AWS Agent Toolkit y EchoWeave · 28 de diciembre de 2026
+# AWS Agent Toolkit y EchoWeave
+
+## Fase 6 · Invitaciones y consentimiento · 29 de diciembre de 2026
+
+Rama `feat/juan-invitations-api`, inicialmente limpia. Node 24.13.1, Bun
+1.3.4, Next.js 16.5.3, PostgreSQL 17.12. El comando
+`aws agent-toolkit list-installed-skills --agent codex` confirmó
+`aws-amplify` v3, `aws-database` v3 y `aws-security` v1 según las habilidades
+locales. Se aplicó la guía de Amplify para la Data API, permisos, migraciones y
+generación de tipos. La guía de bases de datos remite al servicio seleccionado.
+La de seguridad cubre servicios de nube ajenos a este flujo local. No se
+consultaron cuentas ni perfiles AWS.
+
+Se contrastaron [código de servidor en Gen 3](https://docs.aws.amazon.com/amplify/latest/userguide/backend-server-code.html),
+[orden de bloqueos](https://www.postgresql.org/docs/17/explicit-locking.html),
+[reloj de PostgreSQL](https://www.postgresql.org/docs/17/functions-datetime.html),
+[criptografía de Node 24](https://nodejs.org/docs/latest-v24.x/api/crypto.html),
+[fragmentos de URL](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment)
+y la guía instalada de Route Handlers de Next.js.
+
+### Migración y permisos
+
+La CLI generó la [004](../../migrations/20261229140357_secure_invitations_membership_limits_and_opening_eligibility.sql)
+mediante `aws amplifygen3 local migration create --description "secure invitations membership limits and opening eligibility"`.
+Se ensayó con dos cuentas efímeras en una transacción con reversión. La CLI
+local impidió `SET ROLE`. Se repitió el ensayo con el rol de la herramienta y
+se verificaron los permisos reales por la Data API tras aplicar. Un nombre
+vacío revirtió el alta, la incorporación posterior dejó dos personas y
+versión 3 y el enlace usado no pudo revocarse.
+
+Era la única pendiente. `local migration apply` aplicó una y omitió tres.
+`local gen-types --output-file src/server/db.types.ts` regeneró tipos.
+Cuatro migraciones aplicadas sin pendientes ni divergencias al cierre.
+Se verificaron los SHA-256 de los archivos de trabajo antes y después.
+La 003 está en CRLF en esta copia. Su contenido normalizado a LF coincide
+con el resumen registrado en la fase 5. No se reescribió ningún archivo anterior.
+
+| Orden | SHA-256 de esta copia |
+| --- | --- |
+| 001 | `D473BB88F473A742D8701D09B06546BA90073E56C627AD8F9B74B248991345F0` |
+| 002 | `E7C19B0D1107DB443F85A054C0C3EFEBFFA5B9A18E917E36C432A53B72C3DF8D` |
+| 003 | `0C8ACE84D5772D9E6CE706DCB5D2EBF80FD78D49516FAC41FB6924C19A975A14` |
+| 004 | `31F3F1142E83F891447EC1F82FD4AAB1594B3C56A0350EC4438FFCAF25E5BB46` |
+
+El catálogo confirmó seis tablas con RLS, cuatro políticas y ambos triggers
+nuevos activos. Se comprobaron `prosecdef`, `proconfig` y los privilegios
+efectivos de ejecución, tabla y columna. Las funciones nuevas son invocadoras
+con ruta de búsqueda vacía. Entre los tres roles de la aplicación, solo
+`service_role` ejecuta las RPC de invitación, el helper de bloqueo y ambas
+versiones de progreso. Ningún cliente lee invitaciones ni la posición de
+membresía. El rol de servidor carece de DELETE sobre invitaciones.
+Lint de errores vacío. Las cuatro advertencias de la fase 5 permanecen.
+
+### Resultados reales
+
+| Comprobación | Evidencia |
+| --- | --- |
+| Invitaciones | Dos ejecuciones finales de 68 solicitudes Next.js cada una, siete cuentas por ejecución. Se comprobó duración exacta, almacenamiento de resúmenes, CSRF, identidad, rol, caducidad mediante fixture, revocación, ausencia de registros parciales y rechazo de invitaciones ajenas y cruzadas. |
+| Emisión concurrente | 201 y 201, mismo enlace, recurso y vencimiento. Una sola fila. |
+| Mismo enlace | 200 y 410, una incorporación. |
+| Dos enlaces y un cupo | 200 y 429. Seis personas, versión 7, enlace perdedor disponible y rechazo de inserción directa. |
+| Aceptar y revocar | En ambas carreras ganó la aceptación con 200 y DELETE recibió 410. La revocación previa y el posterior rechazo se verificaron también en secuencia. |
+| Privacidad | Acceso directo a invitaciones rechazado con 401 anónimo y 403 autenticado. RPC protegidas con 403. Sin tokens ni sus resúmenes en el archivo local `next-development.log` comprobado por la suite ni en respuestas ajenas a la emisión. |
+| Integración de navegador | Edge abrió la página local con fragmento, se limpió el fragmento y el POST dio 401 sin cookie y 200 con una sesión real de prueba cargada en ese host. Fue un ensayo de navegador independiente de la interfaz pendiente. |
+| Regresiones | `capsule-core.mjs` y SQL con reversión correctos. `service-role.mjs` pasó 14 solicitudes firmadas. `contributions.mjs` pasó su SQL y 113 envíos firmados. Auth pasó 27 solicitudes y recorrido en Edge. Cápsulas pasó 57 solicitudes con versiones vigentes, retiradas y revocación. |
+| Copia temporal sin estado ni secretos | Instalación congelada de 456 paquetes. `bun run check` pasó ESLint, tipos, Vitest 77/77 y build. `bun run test:e2e` pasó 1/1 en Edge con mock. Se retiró la copia. |
+
+**Ajustes verificados.** La inserción de la primera invitación ahora implica
+`COLLECTING` y versión 2 incluso para fixtures directos. Las pruebas anteriores
+verifican ese estado y rechazan `snapshot_version = version + 1` en lugar de
+suponer que 2 siempre está fuera de rango. Dos marcas de envío sin permiso
+suficiente ahora implican `canOpen = false`. Las ediciones prueban el cambio
+en ambos sentidos sin exponer campos internos.
+
+El primer ensayo HTTP de emisión reveló que `z.httpUrl()` rechaza un hostname
+local sin punto y las IP de loopback. La RPC respondía 200 pero la proyección
+fallaba con 503. Se adelantó la validación del origen y se verificó en Edge
+el alias local documentado en la [guía](../architecture/invitations-api.md).
+El contrato v1 permaneció intacto.
+
+**Límites.** No se inspeccionaron sistemas externos de logs ni se verificó
+IAM remoto o despliegue. El modo local sin clave estable no reproduce enlaces
+tras perder la clave en memoria. Las suites limpiaron sus cuentas y las seis
+tablas terminaron vacías. Gateway, Auth y PostgreSQL sanos, Next.js respondió
+401 y `private, no-store` sin sesión.
+
+---
+
+## Historial del 28 de diciembre de 2026
 
 ## Fase 5 · API de cápsulas
 

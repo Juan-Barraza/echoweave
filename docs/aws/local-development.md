@@ -113,6 +113,7 @@ siguientes comandos **ya se ejecutaron** y no forman parte de la validación.
 aws amplifygen3 local migration create --description "create capsule core"
 aws amplifygen3 local migration create --description "create contributions versions and media uploads"
 aws amplifygen3 local migration create --description "enforce capsule creation quota and secure progress"
+aws amplifygen3 local migration create --description "secure invitations membership limits and opening eligibility"
 ```
 
 Completa el SQL antes del siguiente arranque o aplicación. Incluye políticas,
@@ -177,7 +178,7 @@ y las limpia en `finally`. El mock no sustituye a Auth. Consulta el
 
 ### Creación, listado y progreso
 
-Con la 003 aplicada y Next.js de `local run` activo, ejecuta
+Con la 004 aplicada y Next.js de `local run` activo, ejecuta
 
 ```powershell
 node tests/security/capsules-api.mjs
@@ -186,8 +187,40 @@ node tests/security/capsules-api.mjs
 Se comprueban tres sesiones reales, contratos, reintentos, carrera por el
 último cupo, privacidad y bajas. La suite controla sus propias filas y cuentas
 y las retira al terminar. La pertenencia y los estados se preparan por Data API
-local hasta implementar invitaciones y apertura. Consulta la
+local para aislar el cálculo del progreso con consentimiento. Consulta la
 [guía de integración y pruebas manuales](../architecture/capsules-api.md).
+
+### Invitaciones y consentimiento
+
+Desde la raíz y en una segunda terminal con el stack local activo, comprueba
+el historial y los permisos sin imprimir credenciales.
+
+```powershell
+# Verifica que los tres servicios estén sanos.
+(aws amplifygen3 local status | ConvertFrom-Json).data.services
+# Deben aparecer cuatro migraciones aplicadas, sin pendientes ni divergencias.
+aws amplifygen3 local migration list
+# Comprueba los errores del esquema.
+aws amplifygen3 local db lint --level error
+# Inspecciona la ejecución de las RPC privadas por rol.
+aws amplifygen3 local db query "SELECT proname, prosecdef, has_function_privilege('authenticated',oid,'EXECUTE') AS client, has_function_privilege('service_role',oid,'EXECUTE') AS server FROM pg_proc WHERE pronamespace='public'::regnamespace AND proname IN ('capsule_progress_v2','create_capsule_invitation','accept_capsule_invitation','revoke_capsule_invitation')"
+# Verifica siete cuentas independientes y carreras reales de aceptación.
+node tests/security/invitations-api.mjs
+```
+
+Antes de aplicar la 004 en otra base, revisar si hay grupos de más de seis
+personas activas. El nuevo límite impide migrarlos sin resolver la situación.
+Se mantienen seis tablas con RLS y cuatro políticas. La suite requiere Node
+24 para importar los contratos TypeScript y lee el log local de desarrollo de
+Next.js para comprobar que no aparezcan los tokens de la ejecución.
+Prepara la caducidad solo en una invitación temporal y limpia por UUID de
+ejecución e identidades. No interrumpir durante la limpieza.
+
+El alias de desarrollo del [enlace](../architecture/invitations-api.md) usa
+el mismo puerto de Next.js. El navegador deberá iniciar sesión en ese host.
+La clave efímera local admite reintentos en el proceso actual. Para compartir
+reintentos entre procesos se necesita la clave de servidor indicada en
+[`.env.example`](../../.env.example). No hace falta configurarla para la suite.
 
 ### Regresiones de datos
 

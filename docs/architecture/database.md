@@ -6,6 +6,8 @@ La [segunda migración](../../migrations/20261228233725_create_contributions_ver
 aportes, versiones y metadatos de carga. El número 002 indica el orden del
 archivo en el historial de Amplify. La [003](../../migrations/20261229010035_enforce_capsule_creation_quota_and_secure_progress.sql)
 añade la cuota de creación, idempotencia y lecturas para la [API de cápsulas](capsules-api.md).
+La [004](../../migrations/20261229140357_secure_invitations_membership_limits_and_opening_eligibility.sql)
+incorpora [invitaciones](invitations-api.md), capacidad y consentimiento de apertura.
 Auth gestiona las identidades. El contrato [v1](../equipo/CONTRATO_V1.md)
 sigue en revisión. El servidor convertirá UUID a identificadores opacos,
 `snake_case` a `camelCase` y `timestamptz` a ISO 8601 UTC. Los tipos de base
@@ -47,6 +49,7 @@ erDiagram
         text role
         text display_name
         boolean has_submitted
+        smallint member_slot
         timestamptz joined_at
         timestamptz revoked_at
     }
@@ -54,6 +57,7 @@ erDiagram
         uuid id PK
         uuid capsule_id FK
         text token_hash UK
+        text request_hash
         timestamptz created_at
         timestamptz expires_at
         timestamptz used_at
@@ -129,11 +133,17 @@ erDiagram
   rango 1 a 3 incluyen las archivadas. La segunda clave única por organizador
   y resumen de clave permite reintentos. Las altas anteriores y la RPC de la
   001 conservan los dos resúmenes nulos.
-- Una invitación guarda solo un digest SHA-256 en hexadecimal minúsculo.
-  La comprobación de formato no acredita su origen. El servidor generará
-  un token aleatorio de alta entropía, calculará el digest y entregará el
-  enlace una vez. Uso y revocación son terminales y excluyentes. El consumo
-  debe ocurrir antes de caducar. No se reutiliza el registro.
+- De cada token de invitación se conserva solo el SHA-256 hexadecimal.
+  Otro resumen identifica el intento. `request_hash` admite nulos para datos
+  anteriores. `prepare_invitation` usa el reloj de la base tras bloquear la
+  cápsula y fija 24 horas exactas. La primera emisión cambia el estado a
+  `COLLECTING` y suma una versión. Uso y revocación son excluyentes.
+- La 004 numera las membresías activas de 1 a 6, incluido el organizador.
+  Una base con grupos mayores requiere revisión previa. `assign_member_slot`
+  protege también inserciones directas. El índice único parcial deja de contar
+  bajas. La PK impide el reingreso de esa misma persona. La aceptación
+  verifica caducidad tras los bloqueos, registra el alta, el consumo y una
+  versión adicional en una transacción. Revocar un enlace no expulsa a nadie.
 
 ## Aportes privados y versiones
 
@@ -162,8 +172,7 @@ Ningún rol de la aplicación puede borrar físicamente estas filas.
 - Se bloquean las filas de cápsula y membresía antes de asignar una de
   tres posiciones. La clave única parcial impide que dos aportes activos
   del mismo autor y cápsula ocupen la misma posición, incluso bajo carrera.
-  V1 fija tres aportes por autor y cápsula sin precisar el efecto de las
-  bajas. La decisión de esta fase es contar solo activos. La retirada
+  El MVP cuenta solo aportes activos. La retirada
   libera la posición y conserva la historia. El límite no controla el
   consumo acumulado de almacenamiento.
 - El cambio condicional de versión de aporte admite un único ganador.
@@ -196,6 +205,8 @@ expire la ventana de carga. `TEXT` nunca lleva un medio.
 | PK de cápsula e invitación | Localizar por UUID |
 | Cápsula por organizador | Listar creaciones y comprobar cupo |
 | PK de membresía por cápsula y usuario | Listar el grupo, verificar pertenencia y resolver la FK inversa |
+| Posición activa única por cápsula | Límite concurrente de seis personas |
+| Cápsula y resumen del intento de emisión | Repetir un alta sin duplicar el enlace |
 | Membresías por usuario, revocación y cápsula | Buscar las activas del usuario y comprobar referencias a Auth incluso tras una baja |
 | Hash único de invitación | Resolver una aceptación y evitar duplicados |
 | Invitaciones por cápsula y vencimiento | Consultar emisiones por cápsula y rango de caducidad |
@@ -220,8 +231,13 @@ En `capsules`, la 003 mantiene para `authenticated` las columnas de la 001,
 incluida `organizer_id`, con permisos explícitos. Seleccionar `*` puede devolver
 403. Solo el servidor puede leer los cupos y resúmenes. El listado por
 `list_my_capsules()` usa RLS y devuelve solo id, título, estado y versión.
-La RPC `capsule_progress`, exclusiva de servidor, comprueba la membresía y
-agrega los contadores en la misma consulta. La política de membresías compara directamente con
+La RPC `capsule_progress` de la 003 permanece disponible. La API usa
+`capsule_progress_v2` de la 004, que reutiliza la autorización y los
+contadores de la anterior y calcula `can_open` en la misma instantánea.
+El grupo requiere dos autores distintos con membresía y aporte activos y
+consentimiento en la versión vigente. Se excluyen textos y archivos.
+La 004 mantiene las columnas originales de membresías para el usuario,
+sin acceso al cupo interno. La política de membresías compara directamente con
 `(select auth.uid())`. La de cápsulas consulta esas membresías. No hay
 dependencia inversa en RLS. Las invitaciones quedan con denegación por
 defecto. No se concede escritura a clientes ni borrado a estos tres roles.
@@ -248,12 +264,6 @@ Los triggers aplican integridad también a las escrituras del rol de servidor.
 ## Pendiente en servicios
 
 - Validar consentimiento, origen y sesión en las futuras mutaciones.
-  Serializar por cápsula el cupo de dos a seis personas contando
-  al organizador, con la excepción individual prevista por v1.
-- Al emitir la primera invitación pasar a `COLLECTING` y aplicar 24 horas de
-  vigencia. Al aceptar, bloquear la cápsula, comprobar cupo y estado, actualizar
-  por digest solo si sigue libre y vigente con `RETURNING` y crear la membresía
-  en la misma transacción. Sin fila devuelta, rechazar la aceptación.
 - Adaptar a HTTP v1 la fila devuelta por cada RPC y los errores internos.
   Verificar autorización antes de distinguir 409 por versión y 429 por cupo.
   No reenviar errores SQL ni registros internos al cliente.
@@ -301,7 +311,7 @@ versiones, estado, organizador único, actualización automática y rechazo
 de invitaciones vencidas, revocadas o ya consumidas. La preparación de datos
 usó una conexión administrativa. Una [prueba independiente de SigV4](../evidence/aws-amplify-v3.md#sigv4-local-y-service_role)
 validó la RPC y los permisos de servidor por la Data API local. La aceptación
-concurrente de enlaces queda pendiente para la capa de servicios.
+concurrente de enlaces se comprobó en la [fase 6](invitations-api.md).
 
 La [evidencia de la 002](../evidence/aws-amplify-v3.md#aportes-privados-y-concurrencia)
 detalla los permisos efectivos, el historial, las bajas y las dos carreras.

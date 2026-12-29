@@ -26,7 +26,7 @@ export async function listForUser(userId: string) {
 }
 
 export async function progressForMember(userId: string, id: string) {
-  const { data, error } = await serviceDb().rpc("capsule_progress", {
+  const { data, error } = await serviceDb().rpc("capsule_progress_v2", {
     p_capsule_id: id, p_user_id: userId,
   });
   if (error || !Array.isArray(data) || data.length > 1) throw new HttpError("UNAVAILABLE");
