@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/shared/placeholder";
+import { Flow } from "@/features/capsules/flow";
 
-export default function Page() {
-  return <Placeholder title="Sala de espera" />;
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <Flow screen="waiting" id={(await params).id} />;
 }

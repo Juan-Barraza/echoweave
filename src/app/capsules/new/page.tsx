@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/shared/placeholder";
+import { Flow } from "@/features/capsules/flow";
 
 export default function Page() {
-  return <Placeholder title="Nueva cápsula" />;
+  return <Flow screen="new" />;
 }

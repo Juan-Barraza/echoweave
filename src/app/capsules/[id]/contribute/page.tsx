@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/shared/placeholder";
+import { Flow } from "@/features/capsules/flow";
 
-export default function Page() {
-  return <Placeholder title="Aportar un recuerdo" />;
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <Flow screen="contribute" id={(await params).id} />;
 }
