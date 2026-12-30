@@ -1,0 +1,49 @@
+# Terraform for EchoWeave
+
+Phases 8.1 and 8.2 on `infra/juan-terraform` cover infrastructure only. Local application development does not require Terraform. See the [operations guide](../../docs/infrastructure/terraform-guide.md), [architecture](../../docs/infrastructure/architecture.md), [cost estimates](../../docs/infrastructure/costs.md), and [local validation results](../../docs/evidence/terraform-bootstrap.md).
+
+```text
+infrastructure/terraform/
+├── README.md
+├── bootstrap/
+│   ├── versions.tf, providers.tf, variables.tf, locals.tf, main.tf, outputs.tf
+│   ├── backend.tf.example, backend.hcl.example, terraform.tfvars.example
+│   ├── .terraform.lock.hcl
+│   └── tests/state.tftest.hcl
+├── environments/
+│   ├── preview/
+│   │   ├── backend.tf, providers.tf, variables.tf, locals.tf, main.tf, outputs.tf
+│   │   ├── backend.hcl.example, terraform.tfvars.example, .terraform.lock.hcl
+│   │   └── tests/environment.tftest.hcl, tests/budgets.tftest.hcl
+│   └── production/
+│       ├── README.md
+│       ├── backend.tf, providers.tf, variables.tf, locals.tf, main.tf, outputs.tf
+│       ├── backend.hcl.example, terraform.tfvars.example, .terraform.lock.hcl
+│       └── tests/environment.tftest.hcl
+└── modules/
+    ├── budgets/
+    │   └── README.md, versions.tf, variables.tf, main.tf, outputs.tf
+    ├── iam/.gitkeep
+    ├── lambda/.gitkeep
+    ├── monitoring/.gitkeep
+    └── storage/.gitkeep
+```
+
+| File | Purpose |
+| --- | --- |
+| `bootstrap/versions.tf` | Declares Terraform CLI and provider requirements. Bootstrap starts with local state. |
+| `bootstrap/backend.tf.example` | Adds only the S3 backend block once the bucket exists. The version requirements stay in `versions.tf`. |
+| `environments/*/backend.tf` | Declares CLI and provider requirements once per root module and configures a partial S3 backend with encryption and locking enabled. |
+| `backend.hcl.example` | Provides a template for the state location and the AWS account IDs allowed during `init`. |
+| `providers.tf` | Configures the AWS Region, allowed account, and default tags for the AWS provider. |
+| `variables.tf` and `terraform.tfvars.example` | Define the input variables and show a complete set of sample values for each root module. |
+| `locals.tf` | Defines the resource name prefix and common tags. Bootstrap also derives the bucket name and ARN here. |
+| [bootstrap/main.tf](bootstrap/main.tf) | Looks up the caller identity and AWS partition. Defines the bucket, versioning, encryption, S3 Block Public Access, Object Ownership, and the policy that requires TLS. |
+| [preview/main.tf](environments/preview/main.tf) | Contains the only call to the budget module. |
+| [production/main.tf](environments/production/main.tf) | Reserves the production root module for future use. It declares no resources. |
+| `outputs.tf` | Exposes the bucket name in bootstrap, the budget name in preview, and the reserved resource prefix in production. Keep generated identifiers private. |
+| [modules/budgets](modules/budgets/README.md) | `versions.tf` declares compatibility, `variables.tf` validates inputs, `main.tf` defines the budget, and `outputs.tf` exposes only its name. The module inherits the provider configuration. |
+| `.terraform.lock.hcl` | Records provider versions and checksums for each root module. Keep all three lock files under version control. |
+| `tests/*.tftest.hcl` | Runs plan-based tests with a mock AWS provider. Preview also tests the local budget module using `module.source`. |
+
+The four module directories that contain placeholders are reserved for future work. Do not initialize them or create additional resources during this phase.
