@@ -1,0 +1,8 @@
+# Example only. Replace the account ID and verify the settings in backend.hcl.
+aws_account_id = "123456789012"
+aws_region     = "us-east-1"
+# The root module determines the scope. Keep personal information out of tags.
+environment  = "bootstrap"
+project_name = "echoweave"
+application  = "EchoWeave"
+cost_center  = "hackathon"

@@ -5,6 +5,20 @@ guía del rol solicitado. Ejecuta solo el alcance pedido. Las instrucciones de
 `INICIO_CODEX.md` corresponden al arranque de Juan. No ejecutes otras fases
 ni tareas de otros roles por leer sus archivos.
 
+## Repository language and commit conventions
+
+Apply these rules to all future development.
+
+- Use English for source code identifiers, code comments, and documentation,
+  including README files and architecture documents.
+- Write SQL comments, database documentation, Terraform descriptions and
+  comments, and test descriptions in English.
+- Write commit messages and pull request descriptions in English. Follow
+  Conventional Commits for commit messages.
+- Keep user-facing application content in its intended language.
+- Respond to Juan in Spanish, including technical explanations and descriptions
+  of commands.
+
 ## Propiedad
 
 - **Deiver** · `feature/deiver-capture`. En `src/app/` mantiene `page.tsx`,
