@@ -11,3 +11,16 @@ cost_center  = "hackathon"
 budget_amount_usd     = 15
 actual_thresholds_usd = [5, 10, 15]
 budget_emails         = ["finanzas@example.invalid"]
+
+# Optional private media settings. No CORS or expiration rules by default.
+media_allowed_origins      = []
+media_cors_max_age_seconds = 300
+quarantine_expiration_days = null
+
+# Replace the values above only after reviewing the exact browser origins and retention.
+# media_allowed_origins      = ["https://preview.example.invalid", "http://localhost:3000"]
+# media_cors_max_age_seconds = 600
+# quarantine_expiration_days = 7  # Illustrative only. Requires retention approval.
+
+# Required. Replace this example with the exact Gen 3 app name from its environment ARN.
+amplify_app_name = "example-app"

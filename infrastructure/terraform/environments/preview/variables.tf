@@ -71,3 +71,29 @@ variable "budget_emails" {
   type        = list(string)
   nullable    = false
 }
+
+variable "media_allowed_origins" {
+  description = "Exact browser origins allowed to upload media. An empty list disables CORS."
+  type        = list(string)
+  default     = []
+  nullable    = false
+}
+
+variable "media_cors_max_age_seconds" {
+  description = "How long browsers may cache a successful CORS preflight, in seconds."
+  type        = number
+  default     = 300
+  nullable    = false
+}
+
+variable "quarantine_expiration_days" {
+  description = "Optional age in whole days for expiring quarantine objects. Leave null until approved."
+  type        = number
+  default     = null
+}
+
+variable "amplify_app_name" {
+  description = "Exact Amplify Gen 3 application name for the preview execution role."
+  type        = string
+  nullable    = false
+}
