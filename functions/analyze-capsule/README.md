@@ -22,6 +22,12 @@ No provider is configured yet. `ANALYZE` returns `MANUAL` and `QUESTION` returns
 Checks on titles, rationales and questions are heuristics for blame, emotions and numbers.
 They cannot prove that model-written prose is accurate.
 
+## Examples for the reveal viewer
+
+[With times](examples/reveal-with-times.json), the recording can start at the quote.
+[Without times](examples/reveal-without-times.json), the author corrected the transcript, so the
+player opens the full recording. Both are fictional and contain only the `Reveal` output.
+
 ## Before persisting
 
 Run `revealFor(currentInput).safeParse(result)` with the sources and blocked pairs authorized
