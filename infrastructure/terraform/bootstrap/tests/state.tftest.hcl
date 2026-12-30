@@ -17,13 +17,22 @@ run "private_state" {
   command = plan
 
   assert {
-    condition = alltrue([for scope, folder in {
-      bootstrap  = "."
-      preview    = "../environments/preview"
-      production = "../environments/production"
-      } : regex("(?m)^key\\s*=\\s*\"([^\"]+)\"", file("${path.root}/${folder}/backend.hcl.example"))[0] == "echoweave/${scope}/terraform.tfstate"
+    condition = (
+      !fileexists("${path.root}/backend.tf.example") &&
+      !fileexists("${path.root}/backend.hcl.example") &&
+      alltrue([for name in fileset(path.root, "*.tf") :
+        !can(regex("(?m)^\\s*backend\\s+\"", file("${path.root}/${name}")))
+      ])
+    )
+    error_message = "Bootstrap must keep the implicit local backend without backend templates."
+  }
+
+  assert {
+    condition = alltrue([for scope in ["preview", "production"] :
+      can(regex("(?m)^\\s*backend\\s+\"s3\"", file("${path.root}/../environments/${scope}/backend.tf"))) &&
+      regex("(?m)^key\\s*=\\s*\"([^\"]+)\"", file("${path.root}/../environments/${scope}/backend.hcl.example"))[0] == "echoweave/${scope}/terraform.tfstate"
     ])
-    error_message = "Each backend template must use the distinct state key assigned to its root module."
+    error_message = "Preview and production must use separate S3 state keys."
   }
 
   assert {

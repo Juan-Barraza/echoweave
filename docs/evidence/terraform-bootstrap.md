@@ -46,3 +46,7 @@ Other checks covered recipients, calculated tags, names, separate state keys and
 **Policy was NOT validated — manual review required before attachment.** IAM Access Analyzer requires AWS access, which was outside the scope of these phases. Review the bucket policy, identities and effective permissions, bucket name availability, billing view, recipients, and forecast history. Agree on retention and an independent backup. A later phase must address environment-specific execution roles, service integrations, and secure distribution of the signing key.
 
 No STS calls, administrative queries, real plans, state migrations, resource creation, deployments, remote state operations, commits, or pushes took place. No live backend configuration files, variable files, or secrets were created. See the [operations guide](../infrastructure/terraform-guide.md), [file inventory](../../infrastructure/terraform/README.md), and [architecture](../infrastructure/architecture.md).
+
+## Phase 9.0 clarification
+
+The historical decisions and results above describe phases 8.1 and 8.2. The current design keeps bootstrap state permanently local with an encrypted independent backup. Only preview and production use the shared S3 state bucket, each with its own key and lock. The earlier proposal for bootstrap is superseded. See the [current operations guide](../infrastructure/terraform-guide.md) and [phase 9 validation results](terraform-storage.md).
