@@ -1,0 +1,29 @@
+# Example only. Replace the account ID and verify the settings in backend.hcl.
+aws_account_id = "123456789012"
+aws_region     = "us-east-1"
+# The root module determines the scope. Keep personal information out of tags.
+environment  = "preview"
+project_name = "echoweave"
+application  = "EchoWeave"
+cost_center  = "hackathon"
+
+# Use absolute thresholds. The forecast alert uses the monthly budget amount.
+budget_amount_usd     = 15
+actual_thresholds_usd = [5, 10, 15]
+budget_emails         = ["finanzas@example.invalid"]
+
+# Optional private media settings. No CORS or expiration rules by default.
+media_allowed_origins      = []
+media_cors_max_age_seconds = 300
+quarantine_expiration_days = null
+
+# Replace the values above only after reviewing the exact browser origins and retention.
+# media_allowed_origins      = ["https://preview.example.invalid", "http://localhost:3000"]
+# media_cors_max_age_seconds = 600
+# quarantine_expiration_days = 7  # Illustrative only. Requires retention approval.
+
+# Required. Replace this example with the exact Gen 3 app name from its environment ARN.
+amplify_app_name = "example-app"
+
+# Optional. Use 7 to 30 whole days. Supply only metadata here.
+invitation_signing_recovery_window_in_days = 7

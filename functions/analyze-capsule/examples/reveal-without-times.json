@@ -1,0 +1,64 @@
+{
+  "id": "c1",
+  "version": 4,
+  "status": "OPENED",
+  "mode": "AI",
+  "episodes": [
+    {
+      "id": "e_44849143d7ed92831f469dd6",
+      "title": "La espera antes de salir",
+      "fragments": [
+        {
+          "id": "f_a3f063984066970e7174fc7b",
+          "sourceId": "s1",
+          "sourceVersion": 1,
+          "author": "Carlos",
+          "kind": "TEXT",
+          "quote": "Creí que Andrés llegó tarde."
+        },
+        {
+          "id": "f_10641d158c93fd6322ac7416",
+          "sourceId": "s2",
+          "sourceVersion": 2,
+          "author": "Andrés",
+          "kind": "AUDIO",
+          "quote": "Yo esperaba en el muelle de al lado."
+        },
+        {
+          "id": "f_327d4ad4550d9adeb77da56b",
+          "sourceId": "s3",
+          "sourceVersion": 1,
+          "author": "María",
+          "kind": "TEXT",
+          "quote": "Habíamos acordado dos lugares distintos."
+        },
+        {
+          "id": "f_b01f3d6e4746694e0f6474df",
+          "sourceId": "s4",
+          "sourceVersion": 1,
+          "author": "Daniela",
+          "kind": "PHOTO",
+          "quote": "Vi a Andrés allí a las siete y media."
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "k_6bfdf6f319409a16cfe0fb38",
+      "episodeId": "e_44849143d7ed92831f469dd6",
+      "leftId": "f_a3f063984066970e7174fc7b",
+      "rightId": "f_10641d158c93fd6322ac7416",
+      "category": "DIFFERENT_VERSIONS",
+      "rationale": "Carlos recuerda una demora. Andrés menciona otro punto de encuentro."
+    },
+    {
+      "id": "k_f35a05207ca9a821220ed173",
+      "episodeId": "e_44849143d7ed92831f469dd6",
+      "leftId": "f_10641d158c93fd6322ac7416",
+      "rightId": "f_327d4ad4550d9adeb77da56b",
+      "category": "ADDITIONAL_DETAIL",
+      "rationale": "María recuerda dos lugares de encuentro."
+    }
+  ]
+}

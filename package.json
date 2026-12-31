@@ -17,6 +17,10 @@
     "check": "bun run lint && bun run typecheck && bun run test && bun run build"
   },
   "dependencies": {
+    "@aws-amplifygen3/auth-js": "^1.0.0",
+    "@aws-amplifygen3/backend-client-js": "^1.0.0",
+    "@aws-amplifygen3/db-js": "^1.0.0",
+    "@aws-amplifygen3/postgrest-js": "^1.0.0",
     "next": "16.5.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -24,6 +28,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@aws-amplifygen3/adapter-nextjs": "^1.1.1",
     "@playwright/test": "^1.56.0",
     "@tailwindcss/postcss": "^4.1.0",
     "@types/node": "^24.0.0",

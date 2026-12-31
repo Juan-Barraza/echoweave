@@ -1,13 +1,38 @@
 # EchoWeave
 
-Frontend starter for AWS Amplify Your Ideas. The seven routes are placeholders.
-There is no authentication, storage, media processing, business API or deployed backend.
+Next.js starter for AWS Amplify Your Ideas. The seven routes are placeholders.
+The optional Amplify Gen 3 local stack provides PostgreSQL, Auth and a Data API.
+The UI does not sign users in or read the database. The server exposes
+[four Auth endpoints](docs/architecture/authentication.md),
+[capsule creation, list and progress](docs/architecture/capsules-api.md),
+[invitation issuance, acceptance and revocation](docs/architecture/invitations-api.md)
+and [private contributions, versions and withdrawal](docs/architecture/contributions-api.md).
+The [five database migrations](docs/architecture/database.md) target Amplify
+Gen 3. See [MVP rules](docs/architecture/business-rules.md) for consent and
+capacity. Text works end to end. Photo and audio require a previously validated
+upload. Storage, processing and opening remain future work.
 
-## Local setup
+## Backend architecture
+
+EchoWeave is a modular Next.js monolith organized by feature (Package by
+Feature). Route Handlers in `src/app/api/` handle HTTP, origin and session
+checks, input validation and serialization. Keep business rules in
+`src/server/<feature>/service.ts` and data access in the same feature's
+`repository.ts`. Follow [capsules](src/server/capsules/) and
+[invitations](src/server/invitations/). Reintroducing global `services/` or
+`repositories/` under `src/server/` requires a documented architecture decision.
+
+Use `auth/`, `db/` and `http/` for shared server capabilities and
+`src/contracts/` for shared Zod schemas. The `authorization/` and `aws/`
+directories are reserved for future use. The [backend guide](docs/architecture/backend-architecture.md)
+explains request flows, database permissions, local invitation keys and
+cookie scope across development hosts.
+
+## Frontend only (default)
 
 Use Node.js 24 (tested with 24.13.1) and Bun 1.3.4. Run from the repository root.
 The first install needs access to the package registry. No AWS account, Docker,
-Terraform, remote fonts or running services are needed for this phase.
+Terraform, remote fonts or running services are needed for this workflow.
 
 ```sh
 bun install --frozen-lockfile
@@ -31,6 +56,28 @@ from [.env.example](.env.example), set `ECHOWEAVE_MOCK=true` and restart
 Only the server reads the file and validates the progress object. The page
 renders the title alone. Production ignores the flag. The demo is independent
 and will need its own authorized public data.
+
+## Local fullstack (optional)
+
+After the frozen install, stop any standalone dev server. With Docker Desktop
+running and an AWS CLI that supports `amplifygen3 local`, run from the root:
+
+```sh
+aws amplifygen3 local run
+```
+
+This starts the backend **and** Next.js. Use the URL printed by the CLI.
+The first run needs public image registry access, not an AWS login.
+In a second terminal at the same root, check the stack and stop it when done:
+
+```sh
+aws amplifygen3 local status
+aws amplifygen3 local db query "SELECT 1 AS health_check"
+aws amplifygen3 local stop
+```
+
+Do not paste raw CLI output into a PR. See the [local guide](docs/aws/local-development.md)
+for Windows shutdown, automatic variables, generated files and validation scope.
 
 ## Commands
 
@@ -62,10 +109,9 @@ Remove-Item Env:PLAYWRIGHT_CHANNEL
 developers' approval. [Zod schemas and inferred types](src/contracts/v1.ts)
 cover HTTP bodies and internal events. Use `RevealSchema` for the public shape
 and `revealFor(AnalysisInputSchema.parse(snapshot))` on the server to check
-source references. Session, access, current versions and quotas still require
-server enforcement. Never import the complete fixture in client code.
+source references. Future handlers must check session, membership, current
+versions and quotas on the server. Never import the complete fixture in client code.
 
-The existing `amplify.jsonc` contains only `{}`. It is a placeholder, not a
-deployment configuration. Juan will handle Amplify separately. See
-[setup evidence](docs/evidence/aws-amplify-v3.md), [team workflow](CONTRIBUTING.md)
-and [ownership](AGENTS.md).
+[amplify.jsonc](amplify.jsonc) already contains the fullstack configuration.
+Do not reinitialize it. See [validation evidence](docs/evidence/aws-amplify-v3.md),
+[team workflow](CONTRIBUTING.md) and [ownership](AGENTS.md).
