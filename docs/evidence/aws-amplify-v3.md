@@ -1,5 +1,12 @@
 # AWS Agent Toolkit y EchoWeave
 
+## Phase 9.4.4 · Durable media persistence
+
+See [the migration and security evidence](media-persistence.md) for the local
+upgrade, worker races, access checks and independent SQL verification.
+The [007 follow-up](media-persistence.md#007-queue-hardening) covers
+generic consumers, bounded leases and direct service writes.
+
 ## Phase 9.4 · AWS runtime
 
 See [the runtime evidence](aws-runtime.md) for Toolkit references, installed

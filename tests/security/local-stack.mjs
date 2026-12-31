@@ -1,8 +1,9 @@
 import { createClient } from "@aws-amplifygen3/backend-client-js";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { devNull } from "node:os";
+import { promisify } from "node:util";
 
 export function check(condition, label) {
   if (!condition) throw new Error(label);
@@ -58,6 +59,16 @@ export function openStack() {
   const accounts = [];
   const identities = [];
   const sql = (statement) => local(["db", "query", statement]);
+  // Independent CLI sessions let rollback-only tests overlap real row locks.
+  async function runSqlSession(statement) {
+    try {
+      await promisify(execFile)("aws", ["amplifygen3", "local", "db", "query", statement, "--output", "json"], {
+        env, encoding: "utf8", timeout: 45000, windowsHide: true,
+      });
+    } catch {
+      throw new Error("Local SQL session failed");
+    }
+  }
   const registrations = [];
 
   function registrationEmail(suffix) {
@@ -185,5 +196,5 @@ export function openStack() {
     console.log(`Removed ${accounts.length} local test accounts`);
   }
 
-  return { origin, run, digest, request, sql, signIn, api, signedClient, registrationEmail, cleanup };
+  return { origin, run, digest, request, sql, runSqlSession, signIn, api, signedClient, registrationEmail, cleanup };
 }

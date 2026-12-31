@@ -59,7 +59,7 @@ src/
       backend-identity.ts
       credentials.ts
       invitation-key.ts
-migrations/                         SQL 001 a 005
+migrations/                         SQL 001–007
 ```
 
 La URL determina dónde vive el handler. La operación determina el módulo.
@@ -277,6 +277,16 @@ role and secret metadata. Amplify supplies the branch settings and execution
 identity. Server code resolves credentials and the signing key only on demand.
 Direct secret reads require a separately reviewed permission decision before
 preview can issue links.
+
+### Media persistence
+
+[Migration 006](media-persistence.md) reserves uploads and persists processing
+and cleanup work. [Migration 007](media-persistence.md#generic-and-targeted-selection)
+filters generic claims and caps leases at 900 seconds. A verified actor and
+a scoped receipt are required before dispatch. The future media service
+must keep S3 and Lambda calls outside
+transactions and return only authorized v1 projections. No media HTTP routes
+are mounted yet.
 
 ## Cómo añadir una funcionalidad
 

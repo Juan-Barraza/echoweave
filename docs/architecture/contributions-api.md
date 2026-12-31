@@ -257,8 +257,7 @@ try {
 La primera asociación exige una carga `VALIDATED` vigente del mismo autor,
 cápsula y tipo. Los controles de metadatos y sus límites se describen en
 [base de datos](database.md). El navegador no puede validar cargas.
-Las pruebas crean únicamente metadatos sintéticos en local. Faltan el
-almacenamiento en S3, la inspección del contenido real, la transcripción,
-el procesamiento y la limpieza reintentable de objetos y derivados. Al
-incorporarlos, bloquear nuevas firmas al retirar y comprobar las demás
-referencias antes de purgar. No se implementan apertura ni revelación.
+[Migration 006](media-persistence.md) reserves the upload for one contribution
+at first use. Editing retains the binding and withdrawal queues cleanup.
+Storage, inspection of real objects, transcription providers and worker
+execution remain future work. Local tests use synthetic metadata.

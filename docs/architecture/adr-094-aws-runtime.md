@@ -1,7 +1,8 @@
 # ADR 094 · AWS runtime and durable work in preview
 
-**Status** — Server integration accepted for local implementation. Deployment,
-permission changes and the proposed media workflow require separate approval.
+**Status** — [Migration 006](media-persistence.md) implements the local
+media persistence protocol. Deployment, permission changes and external
+worker execution require separate approval.
 
 ## Context
 
@@ -81,8 +82,9 @@ apply orientation, re-encode without EXIF, GPS or other metadata, and verify
 the output. Only sanitized images may be delivered. Keep originals private.
 Review derived-object IAM and retention before enabling publication.
 
-Propose one upload per contribution and one contribution per upload. Enforce
-that binding on first use under lock. Edits of the same contribution retain
-the association. A global unique index across all version rows would break
-edits. Keep the binding after withdrawal to prevent reuse. Schema changes,
-processing, cleanup, packaging and invocation are deferred.
+Migration 006 enforces one upload per media contribution and one contribution
+per upload at first use. A partial unique index covers only version one.
+Edits retain the association and withdrawal preserves the binding. The
+database records artifact facts and queues cleanup. Dimensions, sanitizer
+version and the authenticated worker transport remain proposals. Storage
+I/O, processing, physical cleanup, packaging and invocation are deferred.

@@ -245,6 +245,28 @@ locales para metadatos de cargas, revocación y cierre. La segunda recorre
 el flujo de negocio únicamente por HTTP. Ambas limpian sus propios datos al
 terminar. Ver [ejemplos y resultados esperados](../architecture/contributions-api.md).
 
+### Durable media jobs (006 and 007)
+
+Check the local migration list and checksums before applying any reviewed
+pending file. Never reset to test an upgrade. Apply 007 after 006 with
+`aws amplifygen3 local migration apply` on the verified local backend.
+Run `aws amplifygen3 local db lint --level error --fail-on error` and compare
+`aws amplifygen3 local gen-types --output-file <temporary-file>` against
+`src/server/db.types.ts`. The 007 correction preserves the type surface.
+
+Run `node tests/security/media-queues.mjs` separately on an idle local stack.
+Stop test workers first. The suite refuses to run alongside nonterminal work.
+If the guard refuses, leave existing jobs intact and use an isolated stack
+or wait until it is idle. Each generic poll runs under a repeatable-read
+snapshot with a fixture guard and rolls back. The concurrency test briefly
+commits its own fixtures to share them across sessions and removes them on exit.
+
+Then run `node tests/security/media-jobs.mjs` against the healthy local stack.
+The suite runs [SQL assertions](../../tests/security/media-integrity.sql)
+inside a rolled-back transaction and targets only test-owned jobs and cleanup
+tasks by ID. No cloud credentials, S3 objects or workers are required.
+See [verification queries](../evidence/media-persistence.md).
+
 ### Regresiones de datos
 
 Con el backend activo, desde la raíz, ejecuta por separado

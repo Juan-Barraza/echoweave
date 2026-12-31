@@ -10,6 +10,11 @@ La [004](../../migrations/20261229140357_secure_invitations_membership_limits_an
 incorpora [invitaciones](invitations-api.md), capacidad y consentimiento de apertura.
 La [005 completa](../../migrations/20261229162844_secure_contribution_receipts_and_private_operations.sql)
 añade recibos y RPC para [aportes privados](contributions-api.md).
+Migration [006](media-persistence.md) adds durable upload receipts, processing
+jobs, verified artifacts, private transcriptions and transactional cleanup.
+Migration [007](media-persistence.md#generic-and-targeted-selection) preserves
+the schema and RPC signatures while correcting queue selection and enforcing
+the lease ceiling in both claim routines and the shared update trigger.
 Auth gestiona las identidades. El contrato [v1](../equipo/CONTRATO_V1.md)
 sigue en revisión. El servidor convertirá UUID a identificadores opacos,
 `snake_case` a `camelCase` y `timestamptz` a ISO 8601 UTC. Los tipos de base
@@ -289,10 +294,10 @@ solo las columnas concedidas al JWT en una consulta ordenada por UUID.
 - En S3 privado, generar una clave nueva para cuarentena, inspeccionar
   bytes reales, formato WAV PCM mono 16 kHz de 16 bits y duración, aprobar
   una clave final protegida y autorizar cada lectura y firma temporal.
-- Al retirar, invalidar proyecciones y referencias de `fragments`, impedir
-  nuevas firmas y coordinar `processing_jobs` y `cleanup-contribution`.
-  Resolver retención y purga de originales y derivados con reintentos,
-  comprobando otras referencias antes de borrar objetos compartidos.
+- On withdrawal, invalidate future fragment projections and block new
+  signatures. Migration 006 enqueues storage cleanup in the withdrawal
+  transaction. Integrate the cleanup executor and review retention and
+  future snapshot references before enabling physical deletion.
 - Condicionar la apertura al organizador, estado y versión esperada, fijar
   la instantánea y evitar trabajos duplicados. Revisar bajas antes de publicar.
   La base valida la forma de cada estado, el servicio validará las transiciones.
