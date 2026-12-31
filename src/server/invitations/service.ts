@@ -10,7 +10,7 @@ import { invitationDigest, issueToken } from "./token";
 export async function createInvite(user: AuthUser, id: string, key: string | null, origin: string) {
   const capsuleId = uuid(id);
   const base = z.httpUrl().parse(invitationOrigin(origin));
-  const { token, tokenHash, requestHash } = issueToken(user.id, capsuleId, key);
+  const { token, tokenHash, requestHash } = await issueToken(user.id, capsuleId, key);
   const link = new URL("/invite", base);
   link.hash = "token=" + token;
   const row = await insertInvitation(user.id, capsuleId, tokenHash, requestHash);

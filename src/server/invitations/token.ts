@@ -1,15 +1,14 @@
 import "server-only";
 import { createHash, createHmac, randomBytes } from "node:crypto";
+import { isLocalBackend } from "../aws/backend-identity";
+import { decodeSigningKey, deployedInvitationKey } from "../aws/invitation-key";
 import { HttpError } from "../http/errors";
 import { idempotencyKey } from "../http/input";
 
-function signingKey() {
+async function signingKey() {
+  if (!isLocalBackend()) return deployedInvitationKey();
   const configured = process.env.ECHOWEAVE_INVITE_SIGNING_KEY;
-  if (configured !== undefined) {
-    if (!/^[a-fA-F0-9]{64}$/.test(configured)) throw new HttpError("UNAVAILABLE");
-    return Buffer.from(configured, "hex");
-  }
-  if (process.env.NODE_ENV === "production") throw new HttpError("UNAVAILABLE");
+  if (configured !== undefined) return decodeSigningKey(configured);
   const runtime = globalThis as typeof globalThis & { echoWeaveInviteKey?: Buffer };
   return runtime.echoWeaveInviteKey ??= randomBytes(32);
 }
@@ -20,9 +19,9 @@ function digest(value: string) {
 
 // The only valid v1 body is {expiresInHours:24}. Reproduce the same 256-bit
 // token for that operation without persisting it or the raw idempotency key.
-export function issueToken(userId: string, capsuleId: string, key: string | null) {
+export async function issueToken(userId: string, capsuleId: string, key: string | null) {
   const scope = JSON.stringify(["createInvite", userId, capsuleId, idempotencyKey(key)]);
-  const token = createHmac("sha256", signingKey()).update(scope).digest("base64url");
+  const token = createHmac("sha256", await signingKey()).update(scope).digest("base64url");
   return { token, tokenHash: digest(token), requestHash: digest(scope) };
 }
 

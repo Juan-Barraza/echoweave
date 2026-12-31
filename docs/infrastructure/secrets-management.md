@@ -2,8 +2,9 @@
 
 Phase 9.3 defines an empty Secrets Manager secret and a dedicated read policy in
 [preview](../../infrastructure/terraform/environments/preview/main.tf).
-Provisioning, initial population, role assignment and application integration
-are separate steps. Production stays empty.
+Phase 9.4 adds the [application adapter](../aws/runtime-integration.md).
+Provisioning, initial population and role assignment remain separate steps.
+Production infrastructure stays empty.
 
 ## Terraform boundary
 
@@ -67,10 +68,11 @@ The deployment session policy further restricts server calls. Current
 [first-party integrations](https://docs.aws.amazon.com/amplify/latest/userguide/integrations-first-party.html)
 do not include Secrets Manager. Direct SDK reads will be blocked under these
 scoped permissions even with the new identity policy. Passing an ARN cannot
-change that. Before deployment, reassess supported integrations, inspect the
-effective session policy and test permitted and denied operations. Revisit
-the design if direct reads remain unavailable. No connection or change to
-`full` mode is authorized here.
+change that. [ADR 094](../architecture/adr-094-aws-runtime.md) recommends
+`full` for future direct preview reads only after explicit approval, a fresh
+integration review and verification of the assigned least-privilege role.
+Never enable it with the default `PowerUserAccess` role. Test permitted and
+denied operations separately before enabling issuance.
 
 If this environment role is assigned, **install and build commands receive
 all its permissions**, including the potential to read this key even in
@@ -162,20 +164,23 @@ rotation. Remove the temporary write access afterward.
 - **Local development.** Keep `ECHOWEAVE_INVITE_SIGNING_KEY` in the developer's
   ignored `.env.local` for stable retries across restarts. The current
   [server signer](../../src/server/invitations/token.ts) permits a process-local
-  fallback outside production. Different processes can then produce different
+  fallback only in development or tests on explicit HTTP loopback without
+  a deployed backend identity. Different processes can then produce different
   tokens. An invalid configured key or a missing production key fails closed.
-- **Deployed server, future work.** Configure only the non-sensitive ARN, for
-  example as `ECHOWEAVE_INVITE_SIGNING_SECRET_ARN`. Load the key lazily in a
-  server-only adapter through the AWS SDK using temporary execution role
-  credentials. Require a raw `SecretString` of exactly 64 hexadecimal characters
-  and decode it into 32 bytes. Reject JSON, whitespace and missing values.
-  Never send the key to the browser, use a public variable, persist it in an
-  application cache or log SDK payloads, keys, tokens or invitation URLs.
-- **Bounded cache.** Cache one validated entry per process for the configured
-  ARN with its version ID and a short fixed TTL, for example 60 seconds.
-  Coalesce concurrent reads and bound timeouts and retries. At expiry,
-  refresh or return `503 UNAVAILABLE` before inserting an invitation.
-  Never generate a replacement or serve an expired key on failure.
+- **Deployed server.** Configure only `ECHOWEAVE_INVITE_SIGNING_SECRET_ARN`.
+  The [adapter](../../src/server/aws/invitation-key.ts) checks the EchoWeave
+  resource path and matches the partition, account, Region and environment
+  against `AMPLIFY_BACKEND_BRANCH_ARN` before consulting the cache. An invalid
+  identity or mismatch returns 503 even with a warm cache. On a cache miss
+  the server requests `AWSCURRENT` using temporary
+  credentials. Only a raw 64-digit hexadecimal `SecretString` is accepted.
+  Keep values, provider responses, credentials and invitation URLs out of logs,
+  public variables, browser state and persistent application caches.
+- **Bounded cache.** Each process shares one read per current ARN for 60 seconds
+  from lookup start. The SDK limits each lookup to two attempts and uses a
+  five-second abort signal. A failed read clears its own entry. After expiry,
+  refresh or return `503 UNAVAILABLE` before insertion. Never serve stale material.
+  No version history is retained.
 - **Idempotency.** Preserve HMAC-SHA256 over the exact serialized operation,
   user, capsule and idempotency key. Keep the base64url token and existing
   SHA-256 request and token digests. The

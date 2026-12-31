@@ -1,5 +1,10 @@
 # AWS Agent Toolkit y EchoWeave
 
+## Phase 9.4 · AWS runtime
+
+See [the runtime evidence](aws-runtime.md) for Toolkit references, installed
+SDK types, mocked tests, local security regressions and deployment limits.
+
 ## Fase 7 · Aportes privados · 29 de diciembre de 2026
 
 Rama `feat/juan-contributions-api`, inicialmente limpia. Node 24.13.1,

@@ -31,7 +31,7 @@ flowchart LR
   end
   H -. Environment role permissions .-> F
   H -. Future upload signature .-> U
-  H -. Future server read pending scoped access .-> K
+  H -. Server read requires approved access .-> K
   U -. Future presigned PUT to quarantine .-> V
 ```
 
@@ -65,13 +65,13 @@ The [Amplify Gen 3 permissions guide](https://docs.aws.amazon.com/amplify/latest
 1. Keep the default `scoped` mode. The session policy limits server code to core operations and connected integrations. It can only restrict permissions the role already has. Stay within the 2,048-character limit. Connect the **existing media bucket** in the same account by name or ARN through the S3 integration and associate it with the correct environment. Terraform retains control of the bucket policy and lifecycle. Limit object access to PUT and verification GET on incoming uploads and GET on validated content. Avoid unrestricted reads, deletion, and state access. Verify the deployment's effective session policy.
 2. Before deploying, check whether native integrations cover direct Lambda invocation and Secrets Manager reads. A `custom` integration supplies configuration only, requires `full` mode, and grants no permissions. If `full` is necessary, obtain authorization and replace the broad role before switching modes. The server will receive all of the role's permissions. Grant only the required Amplify permissions for logs, caching, and `amplifygen3:Connect` to the corresponding backend, the necessary media operations, `lambda:InvokeFunction` on the designated aliases, and `secretsmanager:GetSecretValue` on the environment's secret. Pass only references. Exclude infrastructure management, IAM administration, budget access, and secret writes.
 3. Assign the separate Lambda execution roles defined for preview. The media function may read incoming uploads and write validated objects. Transcription and Bedrock permissions remain disabled until the API and model or inference profile are confirmed. Cleanup deletes only objects and derivatives in the current environment for authorized withdrawals. Limit log access and retention per function. Verify the exact actions and resources before creating roles. Check the session, membership, and continued authorization before returning approved data projections or short-lived presigned URLs to the browser. Never send `analysisInput` or quarantined content.
-4. For privileged operations outside the loopback interface, `src/server/db/client.ts` requires a temporary credentials provider with a session token. Connecting it to the role and verifying server-side authorization remain pending. Keep JWTs and RLS for user queries. Never enable local mode in production.
+4. [Server integration](../aws/runtime-integration.md) centralizes temporary session credentials in `serviceDb()`. Keep JWTs and RLS for user queries. Verify the execution role and deployed authorization separately. [ADR 094](../architecture/adr-094-aws-runtime.md) records the approval boundary for preview.
 
 ### Invitation signing key
 
 The [preview root](../../infrastructure/terraform/environments/preview/main.tf) binds the existing Amplify role to the exact ARN of `{project}/preview/invitations/signing-key`. The [secrets module](../../infrastructure/terraform/modules/secrets/README.md) manages metadata only. Initial population requires a separate operator. The Lambda roles have no grant. Scoped sessions currently block direct reads, while builds would inherit the role's read permission.
 
-Local signing still uses `ECHOWEAVE_INVITE_SIGNING_KEY` with 32 bytes encoded as 64 hexadecimal characters. Future server code will use temporary credentials and the configured ARN for a bounded, in-memory lookup. See [initial population, idempotent retries and rotation](secrets-management.md) before connecting Amplify or changing key versions.
+Local signing accepts `ECHOWEAVE_INVITE_SIGNING_KEY` with 32 bytes encoded as 64 hexadecimal characters. Deployed code uses temporary credentials and the configured ARN for a bounded in-memory lookup. See [initial population, idempotent retries and rotation](secrets-management.md) before connecting Amplify or changing key versions.
 
 Keep secret values out of secret version data sources, `random_password`, `local-exec`, tfvars files, outputs, logs, and `NEXT_PUBLIC_*` variables. Marking an output as sensitive still leaves its value in Terraform state.
 

@@ -55,7 +55,10 @@ src/
       response.ts
     mock-progress.ts
     authorization/.gitkeep          Reservado
-    aws/.gitkeep                    Reservado
+    aws/
+      backend-identity.ts
+      credentials.ts
+      invitation-key.ts
 migrations/                         SQL 001 a 005
 ```
 
@@ -77,7 +80,7 @@ aceptarla está bajo `invites/accept`. Ambas operaciones pertenecen a
 | [Muestra local](../../src/server/mock-progress.ts) | Proyección de progreso para la portada, solo en desarrollo con `ECHOWEAVE_MOCK=true`. Las rutas de negocio siempre necesitan el backend real. |
 | [Migraciones](../../migrations/) | Esquema, restricciones, permisos, RLS, funciones y triggers. El historial aplicado se conserva intacto. |
 | `src/server/authorization/` | Reserva para políticas reutilizables cuando varias funcionalidades necesiten la misma regla. Hoy solo contiene un marcador. |
-| `src/server/aws/` | Reserva para futuros clientes e integraciones AWS de servidor. Hoy solo contiene un marcador. |
+| [AWS](../aws/runtime-integration.md) | Server-only temporary credential provider and bounded Secrets Manager key cache. The repositories keep their existing authorization and transaction boundaries. |
 
 Dentro de cada funcionalidad, **el servicio** orquesta el caso de uso, aplica
 reglas de negocio y autorización específica, coordina repositorios y valida
@@ -166,7 +169,7 @@ membresía activa. Emitir o revocar una invitación exige además ser organizado
 | Acceso | Cómo se obtiene | Uso actual y control |
 | --- | --- | --- |
 | `userDb(userId)` | Obtiene el JWT mediante `getSession()` y comprueba que la identidad coincida con `requireUser()`. | `list_my_capsules` se ejecuta como `authenticated`. Las políticas RLS filtran por membresía activa. |
-| `serviceDb()` | Firma solicitudes SigV4 del servidor. En loopback de desarrollo usa el modo local del SDK. | Creación, progreso e invitaciones. `service_role` omite RLS. Las RPC comprueban explícitamente las condiciones de cada operación con la identidad suministrada por el servidor. |
+| `serviceDb()` | Per-request SigV4 client. Local HTTP loopback uses SDK placeholders only. A deployed HTTPS Amplify branch uses renewable session credentials. | Capsule creation and progress, invitation operations and contribution mutations. `service_role` bypasses RLS. Each RPC checks the operation against the server-verified actor. |
 
 Los permisos de tabla, columna y función siguen siendo relevantes para ambos
 roles. Las RPC usan `SECURITY INVOKER` y una ruta de búsqueda fija. Las
@@ -195,27 +198,25 @@ Usar `ECHOWEAVE_APP_ORIGIN` para el origen exacto de la aplicación cuando
 corresponda. En producción se exige HTTPS. Mantener los clientes y secretos
 en el servidor, fuera de `NEXT_PUBLIC_*`, logs y respuestas.
 
-### Clave de invitaciones
+### Invitation signing
 
-[signingKey](../../src/server/invitations/token.ts) espera
-`ECHOWEAVE_INVITE_SIGNING_KEY` con **32 bytes aleatorios expresados mediante
-64 caracteres hexadecimales**. Admite mayúsculas o minúsculas, sin espacios
-ni prefijo `0x`. Una variable definida pero vacía también es inválida.
-La clave de servidor, la cabecera `Idempotency-Key` y el token del enlace son
-tres valores distintos.
+The service validates the actor, origin, capsule and idempotency key before
+awaiting the signing key. It issues the same HMAC token and calls the same
+transactional RPC. A provider failure returns 503 before insertion.
 
-| Situación | Efecto sobre la emisión |
-| --- | --- |
-| Variable ausente fuera de producción | Se crea una clave en memoria al emitir por primera vez. Al perder el proceso o cambiar de instancia puede cambiar la clave. |
-| Misma clave estable tras reiniciar Next.js | El mismo usuario, cápsula y clave de intento permiten reproducir el mismo enlace mientras sea admisible y siga vigente. |
-| Clave distinta, incluido un reinicio con clave efímera | Repetir la emisión de un enlace aún vigente con la misma clave de intento produce 409 por discrepancia. No se duplica la invitación. |
-| Formato incorrecto o clave ausente en producción | La emisión falla con 503. La aceptación se valida por el resumen ya guardado. |
-
-**Cambiar la clave no revoca enlaces.** El servidor deriva el token de emisión
-con HMAC-SHA-256 y guarda el resumen SHA-256 del token y otro del intento.
-Para aceptar, compara el resumen del token recibido. Un enlace anterior
-sigue sujeto a uso único, revocación, capacidad, estado y caducidad de 24 horas.
-Para invalidarlo se debe revocar la invitación pendiente.
+- Loopback development without a deployed branch accepts
+  `ECHOWEAVE_INVITE_SIGNING_KEY` as 64 hex digits.
+  When omitted, the first issuance initializes a process-local key. Stable
+  retries across restarts require a stable local key.
+- Deployments require `ECHOWEAVE_INVITE_SIGNING_SECRET_ARN`. Before each
+  lookup, the [server](../../src/server/aws/backend-identity.ts) validates the
+  injected `AMPLIFY_BACKEND_BRANCH_ARN`. The secret must match its partition,
+  account, Region and environment. Only the server retrieves `AWSCURRENT`.
+  The one-entry cache expires after 60 seconds.
+- A different key during an active retry produces a different token hash.
+  The RPC returns 409 and prevents duplication. Acceptance still uses the
+  stored hash. **Changing the key does not revoke links.** Follow the
+  [rotation procedure](../infrastructure/secrets-management.md#rotation-and-recovery).
 
 #### Generación local opcional
 
@@ -268,18 +269,14 @@ la barra de navegación y, si recibe 401, completar el login en el host del
 enlace. Debe conservar el token solo en memoria y solicitar confirmación antes
 de aceptar. Véase el [flujo de invitaciones](invitations-api.md).
 
-### Infraestructura futura
+### Deployment boundary
 
-La configuración de Amplify y el aprovisionamiento pertenecen a la
-infraestructura. Los servicios de negocio no gestionan recursos ni
-credenciales. Para un despliegue futuro, guardar una clave por ambiente en
-[AWS Secrets Manager](https://docs.aws.amazon.com/secretsmanager/latest/userguide/best-practices.html).
-Autorizar la lectura de ese secreto al rol de ejecución con privilegios mínimos
-e inyectar la misma versión en todas las instancias del servidor. Coordinar
-la rotación considerando los reintentos durante las 24 horas de vigencia.
-El código actual usa una clave a la vez. Aún faltan la integración con
-Secrets Manager y la conexión del proveedor de credenciales IAM temporales
-para la Data API privilegiada remota.
+Follow [ADR 094](adr-094-aws-runtime.md) and the
+[runtime configuration](../aws/runtime-integration.md). Terraform owns the
+role and secret metadata. Amplify supplies the branch settings and execution
+identity. Server code resolves credentials and the signing key only on demand.
+Direct secret reads require a separately reviewed permission decision before
+preview can issue links.
 
 ## Cómo añadir una funcionalidad
 

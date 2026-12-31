@@ -36,7 +36,7 @@ function request(data?: object, source = origin, attempt: string | null = key) {
 }
 beforeEach(() => {
   vi.stubEnv("ECHOWEAVE_APP_ORIGIN", origin);
-  vi.stubEnv("ECHOWEAVE_INVITE_SIGNING_KEY", randomBytes(32).toString("hex"));
+  vi.stubEnv("ECHOWEAVE_INVITE_SIGNING_KEY", Buffer.alloc(32, 7).toString("hex"));
   vi.stubEnv("AMPLIFY_BACKEND_URL", "http://localhost:" + randomInt(49152, 65536));
   vi.stubEnv("AMPLIFY_BACKEND_PUBLISHABLE_KEY", randomUUID());
   vi.stubGlobal("fetch", upstream);
@@ -58,23 +58,24 @@ async function failure(response: Response, status: number, code: string) {
   expect(error.requestId).toBe(response.headers.get("x-request-id"));
 }
 
-it("binds the replay to user, capsule and attempt, and hashes the canonical token", () => {
-  const item = issueToken(user.id, id, key);
+it("binds the replay to user, capsule and attempt, and hashes the canonical token", async () => {
+  const item = await issueToken(user.id, id, key);
   expect(item.token.length).toBe(43);
-  expect(item.token === issueToken(user.id, id, key).token).toBe(true);
-  expect(item.token !== issueToken(user.id, inviteId, key).token).toBe(true);
-  expect(item.token !== issueToken(user.id, id, randomUUID()).token).toBe(true);
-  expect(item.token !== issueToken(randomUUID(), id, key).token).toBe(true);
+  expect(item.token === (await issueToken(user.id, id, key)).token).toBe(true);
+  expect(item.token !== (await issueToken(user.id, inviteId, key)).token).toBe(true);
+  expect(item.token !== (await issueToken(user.id, id, randomUUID())).token).toBe(true);
+  expect(item.token !== (await issueToken(randomUUID(), id, key)).token).toBe(true);
   expect(item.tokenHash === invitationDigest(item.token)).toBe(true);
   expect(item.tokenHash === createHash("sha256").update(item.token).digest("hex")).toBe(true);
   expect(() => invitationDigest(token.slice(0, -1) + "_")).toThrow();
 });
 
-it("fails closed for missing production key or invalid configuration", () => {
+it("fails closed for missing production key or invalid configuration", async () => {
   vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("ECHOWEAVE_INVITE_SIGNING_SECRET_ARN", undefined);
   for (const value of [undefined, "", "invalid"]) {
     vi.stubEnv("ECHOWEAVE_INVITE_SIGNING_KEY", value);
-    expect(() => issueToken(user.id, id, key)).toThrow();
+    await expect(issueToken(user.id, id, key)).rejects.toMatchObject({ code: "UNAVAILABLE" });
   }
 });
 

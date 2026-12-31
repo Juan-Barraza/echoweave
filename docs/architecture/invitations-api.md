@@ -68,13 +68,11 @@ No recibe la URL, el token original, la clave HMAC ni la cabecera original.
   si se pierde la respuesta. Dentro de la misma cápsula y usuario el reintento
   devuelve el mismo enlace y vencimiento mientras esté vigente y la emisión
   siga habilitada. El enlace consumido, vencido o revocado da 410.
-- En desarrollo sin configuración, `randomBytes(32)` inicializa una clave en
-  memoria del proceso. Si cambia por reinicio o recarga, un reintento de una
-  emisión anterior devuelve 409 y no crea otro enlace. Los enlaces ya emitidos
-  siguen siendo aceptables por su digest. Para reintentos entre procesos se
-  necesita `ECHOWEAVE_INVITE_SIGNING_KEY`, 32 bytes aleatorios en 64 dígitos
-  hexadecimales, estable y común a las instancias. Debe inyectarse como secreto
-  de servidor en un entorno futuro. En producción su ausencia impide emitir.
+- Issuance awaits the [server signing key](../aws/runtime-integration.md).
+  Local development accepts a stable `ECHOWEAVE_INVITE_SIGNING_KEY` or uses a
+  process-local fallback. Deployed servers require the configured secret ARN.
+  Failed retrieval returns 503 before insertion. Replaying with a changed key
+  returns 409 for a live invitation. Existing links remain valid by digest.
 - El enlace lleva `/invite#token=…`. El fragmento no viaja en la petición GET.
   El origen se obtiene de `ECHOWEAVE_APP_ORIGIN` validado o del origen local
   que ya verifica Next.js. En desarrollo se usa el alias reservado
