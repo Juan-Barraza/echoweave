@@ -41,3 +41,13 @@ output "execution_log_groups" {
   description = "Log group names expected by the preview execution roles."
   value       = module.iam.execution_log_groups
 }
+
+output "invitation_signing_secret_arn" {
+  description = "Full ARN for server-side invitation signing configuration."
+  value       = module.secrets.invitation_signing_secret_arn
+}
+
+output "invitation_signing_secret_name" {
+  description = "Name of the preview invitation signing secret."
+  value       = module.secrets.invitation_signing_secret_name
+}

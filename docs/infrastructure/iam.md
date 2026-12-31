@@ -1,6 +1,6 @@
 # Preview execution roles
 
-Phase 9.2 defines eight new Terraform resources in [preview](../../infrastructure/terraform/environments/preview/main.tf). Each of four IAM roles has a trust policy and one separate inline identity policy. The [IAM module](../../infrastructure/terraform/modules/iam/README.md) uses provider default tags and the existing storage outputs. It changes no bucket, budget, backend or production resource. Creating a role does not activate an integration.
+The [IAM module](../../infrastructure/terraform/modules/iam/README.md) defines four roles and four baseline inline policies in [preview](../../infrastructure/terraform/environments/preview/main.tf). Each role has its own trust policy. Phase 9.3 adds a separate inline policy at the root granting only the Amplify role `secretsmanager:GetSecretValue` on the exact [invitation signing secret](secrets-management.md) ARN. The module's baseline policies and storage permissions are unchanged. Creating a role does not activate an integration.
 
 ## Trust and deployment
 
@@ -13,6 +13,7 @@ flowchart LR
   Lambda --> Analyze[Analyze capsule]
   Lambda --> Cleanup[Cleanup]
   Runtime --> DB[Preview backend branches]
+  Runtime -->|GetSecretValue| Signing[Preview invitation signing secret]
   Runtime -->|PUT and GET| Incoming[quarantine/incoming/]
   Runtime -->|GET| Validated[validated/]
   Process -->|GET| Incoming
@@ -70,7 +71,7 @@ No statement grants a bare wildcard resource. No role has managed policies, stat
 2. After separate authorization, assign `execution_roles.amplify_runtime.arn` to preview with the custom execution role setting. This requires deployment-side `iam:PassRole`. Retain `scoped`. Leave production, `amplify.jsonc` and the existing managed backend unchanged.
 3. Connect the **existing** same-account media bucket through the [first-party S3 integration](https://docs.aws.amazon.com/amplify/latest/userguide/integrations-first-party.html) for preview only. Preserve Terraform ownership. A scoped session limits runtime access to supported defaults and connected integrations. Without the S3 integration, the inline grants alone cannot enable S3. The integration cannot widen the role's prefix permissions.
 4. Inspect the future deployment's `SessionPolicy` and test both permitted and rejected operations. Confirm the database, logging and S3 intersection. Check the [2,048-character limit](https://docs.aws.amazon.com/cli/latest/reference/amplifygen3/create.html). A custom integration supplies configuration and needs `full` mode. Direct Lambda invocation and Secrets Manager reads currently lack a matching first-party integration. Adding IAM grants alone would leave those calls blocked in `scoped`.
-5. Prefer keeping `scoped`. Reassess available integrations and the application design before any exception. If direct access is essential, separately review exact alias and secret ARNs, approve the expanded trust exposure and authorize any mode change. In `full` the runtime receives all role permissions. No invocation, secret reads, cache refresh grants or mode changes are included here.
+5. Keep `scoped`. Reassess available integrations and the application design before any exception. In `full` the runtime receives all role permissions. No mode change is authorized. If assigned, even in scoped mode the role exposes its new secret read permission to install and build scripts.
 
 ### Temporary database credentials
 
@@ -82,9 +83,11 @@ In a later application phase, supply a server-only, refreshable provider using t
 
 Assign the three matching role ARNs from `execution_roles` only after confirming function and group names. Give each function exactly one role. The processor must read once into a bounded buffer, inspect and persist **those same bytes**, following the [promotion design](storage.md#future-promotion-of-verified-bytes). A second read or copy of the latest quarantine object can select different bytes after a replay. Verify checksums without granting broad reads. Derived writes and transcription await an approved design and exact API. The analyzer receives only an authorized input projection and has no Bedrock grant until the exact model or inference profile is reviewed. Cleanup receives authorized keys only.
 
-Keep `lambda:InvokeFunction` disabled until exact qualified ARNs and callers are known. Test isolation and denied operations after deployment. No Lambda function, event source, integration or secret is created here.
+Keep `lambda:InvokeFunction` disabled until exact qualified ARNs and callers are known. Test isolation and denied operations after deployment. No Lambda function, event source or integration is created here.
 
 ## Validate a future saved plan
+
+The script below applies only to the original phase 9.2 plan containing exactly eight IAM creations. It will reject a combined plan or a phase 9.3 increment. For phase 9.3, follow the [separate identity policy review](secrets-management.md#who-can-read-the-key).
 
 **Policy was NOT validated — manual review required before attachment.** Use the [isolated checks](terraform-guide.md#local-validation-from-the-repository-root) now. The following procedure is for Juan only after separate authorization for a real preview plan and AWS validation. It makes eight [IAM Access Analyzer validation requests](https://docs.aws.amazon.com/cli/latest/reference/accessanalyzer/validate-policy.html) and requires `access-analyzer:ValidatePolicy` on the reviewer identity. It attaches nothing.
 

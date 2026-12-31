@@ -97,3 +97,10 @@ variable "amplify_app_name" {
   type        = string
   nullable    = false
 }
+
+variable "invitation_signing_recovery_window_in_days" {
+  description = "Recovery period for the invitation signing secret, in whole days from 7 through 30."
+  type        = number
+  default     = 7
+  nullable    = false
+}

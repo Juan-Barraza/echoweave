@@ -1,6 +1,6 @@
 # Running Terraform in PowerShell
 
-The [Terraform directory](../../infrastructure/terraform/README.md) contains three independent root modules. Phase 9.2 authorizes local validation only. The [execution roles](iam.md) require the exact Gen 3 app name in preview. [Private media storage](storage.md) is configured only in preview.
+The [Terraform directory](../../infrastructure/terraform/README.md) contains three independent root modules. Phase 9.3 authorizes local validation only. The [execution roles](iam.md) require the exact Gen 3 app name in preview. [Private media storage](storage.md) and [invitation signing metadata](secrets-management.md) are configured only in preview.
 
 **Only Juan may perform AWS account checks, run real plans, or apply changes after receiving explicit authorization for a later phase.** Inspect each result privately. Stop on errors, unexpected identity, missing or unfamiliar state, or changes outside the approved scope.
 
@@ -26,7 +26,7 @@ The root modules use these [version constraints](https://developer.hashicorp.com
 | AWS provider | `~> 6.75.0` | 6.75.0 up to but excluding 6.76.0 |
 | Random provider | `~> 3.6` | 3.6.0 up to but excluding 4.0.0 |
 
-The budgets, storage and IAM modules accept AWS provider versions from 6.75.0 up to but excluding 7.0.0, subject to the root module's narrower constraint. Each inherits the provider configuration and supplies no credentials. The roots declare Random without creating Random resources.
+The budgets, storage, IAM and secrets modules accept AWS provider versions from 6.75.0 up to but excluding 7.0.0, subject to the root module's narrower constraint. Each inherits the provider configuration and supplies no credentials. The roots declare Random without creating Random resources.
 
 The [dependency lock files](https://developer.hashicorp.com/terraform/language/files/dependency-lock) record provider versions and checksums. State locking is a separate mechanism. Review changes to the lock files and keep them under version control. Review upgrades separately.
 
@@ -153,17 +153,18 @@ terraform init -backend-config=backend.hcl -input=false -lockfile=readonly
 if ($LASTEXITCODE) { throw 'Stop and investigate the existing backend' }
 # Validate the module and its types.
 terraform validate
-# Expect four new roles and four inline policies. Reject any changes to the existing budget or media resources.
+# Relative to phase 9.2, expect only secret metadata and one dedicated inline policy.
+# If the four roles and four baseline policies are still pending, review them separately.
 # Stop on duplicate budgets or unexpected changes to existing infrastructure.
 terraform plan -out=preview.tfplan
 ```
 
-Stop here. Inspect the plan privately and follow the [Access Analyzer procedure](iam.md#validate-a-future-saved-plan) for every trust and identity policy. Obtain separate approval for the exact saved plan before continuing.
+Stop here. Inspect the plan privately. Review the [baseline IAM policies](iam.md#validate-a-future-saved-plan) and the [new secret policy](secrets-management.md#who-can-read-the-key) separately with Access Analyzer. Stop if any policy remains unresolved. Obtain separate approval for the exact saved plan before continuing.
 
 ```powershell
 # Proceed ONLY with explicit approval for the reviewed preview plan.
 terraform apply preview.tfplan
-# Verify the new module.iam resources and unchanged budget and storage resources against the approved plan.
+# Verify IAM and secret metadata and the unchanged budget and storage resources against the approved plan.
 terraform state list
 ```
 

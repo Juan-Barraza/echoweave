@@ -24,3 +24,6 @@ quarantine_expiration_days = null
 
 # Required. Replace this example with the exact Gen 3 app name from its environment ARN.
 amplify_app_name = "example-app"
+
+# Optional. Use 7 to 30 whole days. Supply only metadata here.
+invitation_signing_recovery_window_in_days = 7

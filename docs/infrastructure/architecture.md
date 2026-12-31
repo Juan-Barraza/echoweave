@@ -1,6 +1,6 @@
 # EchoWeave AWS architecture
 
-Bootstrap manages an S3 bucket for environment state and permanently keeps its own state locally. Preview defines an account-wide budget, a separate private media bucket and four execution roles. Production declares an S3 backend but has no managed resources. The diagram describes the configuration and future connections in the proposed Region, `us-east-1`. Juan confirmed the state bucket, preview backend, budget and private media bucket are already provisioned. The roles and inline policies are proposed changes. No live resources were queried in phase 9.2.
+Bootstrap manages an S3 bucket for environment state and permanently keeps its own state locally. Preview defines an account-wide budget, a separate private media bucket, four execution roles and invitation signing secret metadata. Production declares an S3 backend but has no managed resources. The diagram describes the configuration and future connections in the proposed Region, `us-east-1`. Juan confirmed the state bucket, preview backend, budget and private media bucket are already provisioned. Phase 9.3 did not query live resources or verify deployment status.
 
 ```mermaid
 flowchart LR
@@ -10,6 +10,8 @@ flowchart LR
   P[Terraform preview] -->|Separate state and lock| S
   P --> V[(Private preview media bucket)]
   P --> I[Four preview IAM roles and inline policies]
+  P -->|Metadata only| K[Preview invitation signing secret]
+  I -->|Amplify role only, GetSecretValue| K
   P --> C[Account-wide AWS budget]
   C -->|Notifications| E[Operations email]
   R[Terraform production] -. Future state .-> S
@@ -22,7 +24,6 @@ flowchart LR
   U[Browser] --> H
   subgraph Future[Future Terraform resources per environment]
     F[Lambda functions for media processing, analysis, and cleanup]
-    K[Secrets Manager]
     L[CloudWatch]
     F -. Future validation and promotion .-> V
     F --> L
@@ -30,7 +31,7 @@ flowchart LR
   end
   H -. Environment role permissions .-> F
   H -. Future upload signature .-> U
-  H -. Server-side read .-> K
+  H -. Future server read pending scoped access .-> K
   U -. Future presigned PUT to quarantine .-> V
 ```
 
@@ -39,7 +40,7 @@ flowchart LR
 | Owner | Responsibilities |
 | --- | --- |
 | Amplify Gen 3 | `amplify.jsonc`, hosting, content distribution, SSR, environments, deployments, Auth, Data API, PostgreSQL, and migration execution. |
-| Terraform | The state bucket, its security settings, and the monthly budget, preview media storage and [execution roles](iam.md). Later phases cover production media, additional roles and policies, functions, secret metadata, and observability. |
+| Terraform | The state bucket, its security settings, the monthly budget, preview media storage, [execution roles](iam.md) and [secret metadata](secrets-management.md). Later phases cover production media, additional roles and policies, functions and observability. |
 | Juan | Infrastructure, the modular monolith's API, migrations, security, integration, packaging, and cleanup. Deployments require explicit authorization. |
 | Deiver | Authentication UI, invitations, capture, uploads, and the waiting screen. |
 | Daniel | The reveal experience and a standalone demo that uses approved material. |
@@ -68,9 +69,9 @@ The [Amplify Gen 3 permissions guide](https://docs.aws.amazon.com/amplify/latest
 
 ### Invitation signing key
 
-`src/server/invitations/token.ts` expects `ECHOWEAVE_INVITE_SIGNING_KEY` to contain 32 bytes encoded as 64 hexadecimal characters. The ephemeral fallback is available only in development.
+The [preview root](../../infrastructure/terraform/environments/preview/main.tf) binds the existing Amplify role to the exact ARN of `{project}/preview/invitations/signing-key`. The [secrets module](../../infrastructure/terraform/modules/secrets/README.md) manages metadata only. Initial population requires a separate operator. The Lambda roles have no grant. Scoped sessions currently block direct reads, while builds would inherit the role's read permission.
 
-In a later phase, Terraform will manage the secret's metadata, permissions, and references for each environment. A separate secure process will write the value to Secrets Manager outside Terraform. Update the server to retrieve it at runtime with temporary credentials, limit caching, and fail closed. Test rotation and idempotent retries before retiring the previous version.
+Local signing still uses `ECHOWEAVE_INVITE_SIGNING_KEY` with 32 bytes encoded as 64 hexadecimal characters. Future server code will use temporary credentials and the configured ARN for a bounded, in-memory lookup. See [initial population, idempotent retries and rotation](secrets-management.md) before connecting Amplify or changing key versions.
 
 Keep secret values out of secret version data sources, `random_password`, `local-exec`, tfvars files, outputs, logs, and `NEXT_PUBLIC_*` variables. Marking an output as sensitive still leaves its value in Terraform state.
 
