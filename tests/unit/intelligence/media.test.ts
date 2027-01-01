@@ -4,7 +4,7 @@ import { MediaResultSchema, type MediaInput } from "@/contracts/v1";
 import { wav } from "@/features/media/audio";
 import { handler } from "../../../functions/process-media/src/index";
 import { inspect } from "../../../functions/process-media/src/inspect";
-import { createMediaProcessor, createProcessMedia, type Deps } from "../../../functions/process-media/src/process";
+import { createMediaProcessor, createProcessMedia, type Deps, type Transcriber } from "../../../functions/process-media/src/process";
 import { alignWords } from "../../../functions/process-media/src/words";
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
@@ -43,12 +43,12 @@ const services = () => ({
   storage: { open: vi.fn<Deps["storage"]["open"]>(async function* () {}) },
   // The sanitizer returns different bytes, so tests can tell both versions apart.
   sanitizer: { sanitize: vi.fn<Deps["sanitizer"]["sanitize"]>(async () => ({ ok: true, bytes: png(2), width: 2, height: 1 })) },
-  store: { persist: vi.fn<Deps["store"]["persist"]>(async () => ({ key: "validated/new" })) },
-  transcriber: { transcribe: vi.fn<Deps["transcriber"]["transcribe"]>(async () => spoken) },
+  store: { persist: vi.fn<Deps["store"]["persist"]>(async ({ variant }) => ({ key: "key/" + variant })) },
+  transcriber: { transcribe: vi.fn<Transcriber["transcribe"]>(async () => spoken) },
   log: vi.fn(),
 });
 
-function setup(bytes: Uint8Array, reply: Deps["transcriber"]["transcribe"] = async () => spoken, timeoutMs = 1000) {
+function setup(bytes: Uint8Array, reply: Transcriber["transcribe"] = async () => spoken, timeoutMs = 1000) {
   const open = vi.fn(async function* () {
     for (let i = 0; i < bytes.length; i += 65536) yield bytes.subarray(i, i + 65536);
   });
@@ -283,23 +283,52 @@ describe("persistence and internal metadata", () => {
     const { result, metadata } = await processInternally(audioInput);
     expect(result).toMatchObject({ valid: true, transcript: "Yo esperaba." });
     const measured = { mime: "audio/wav", bytes: bytes.length, sha256: sha256(bytes) };
-    expect(metadata).toEqual({ original: measured, stored: { key: "validated/new", ...measured }, durationSec: 1.5 });
+    expect(metadata).toEqual({
+      original: { key: "key/ORIGINAL", ...measured }, durationSec: 1.5,
+      transcription: { status: "TRANSCRIBED", language: "es", transcript: result.transcript, words: result.words },
+    });
     expect(persist).toHaveBeenCalledExactlyOnceWith({
-      source: { bucket: "private-bucket", key: "private-key" },
+      source: { bucket: "private-bucket", key: "private-key" }, variant: "ORIGINAL",
       body: bytes, mime: "audio/wav", sha256: sha256(bytes), signal: expect.any(AbortSignal),
     });
   });
 
-  it("stores only the sanitized photo and measures both versions", async () => {
+  it("stores the exact original photo and the sanitized one separately", async () => {
     const { processInternally, persist } = setup(png());
     const { result, metadata } = await processInternally(photoInput);
     expect(result).toEqual({ valid: true });
-    expect(persist.mock.calls[0][0].body).toEqual(png(2));
+    expect(persist.mock.calls.map(([{ variant, body }]) => [variant, body]))
+      .toEqual([["ORIGINAL", png()], ["SANITIZED", png(2)]]);
     expect(metadata).toEqual({
-      original: { mime: "image/png", bytes: png().length, sha256: sha256(png()) },
-      stored: { key: "validated/new", mime: "image/png", bytes: png(2).length, sha256: sha256(png(2)) },
-      width: 2, height: 1,
+      original: { key: "key/ORIGINAL", mime: "image/png", bytes: png().length, sha256: sha256(png()) },
+      sanitized: {
+        key: "key/SANITIZED", mime: "image/png", bytes: png(2).length, sha256: sha256(png(2)), width: 2, height: 1,
+      },
     });
+  });
+
+  it.each(["ORIGINAL", "SANITIZED"])("returns no partial photo when saving %s fails", async (broken) => {
+    const { deps, log } = setup(png());
+    deps.store.persist.mockImplementation(async ({ variant }) => {
+      if (variant === broken) throw new Error("private");
+      return { key: variant };
+    });
+    await expect(createMediaProcessor(deps)(photoInput)).rejects.toMatchObject({ message: "UNAVAILABLE", code: "STORAGE_ERROR" });
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "PERSIST_ERROR" }));
+  });
+
+  it("accepts audio without a transcript while no provider is enabled", async () => {
+    const { deps, log } = setup(await speech(1));
+    const { result, metadata } = await createMediaProcessor({ ...deps, transcriber: undefined })(audioInput);
+    expect(result).toEqual({ valid: true, reason: "UNAVAILABLE" });
+    expect(metadata?.transcription).toEqual({ status: "UNAVAILABLE" });
+    expect(log).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "UNAVAILABLE", sentAudioSec: 0 }));
+  });
+
+  it("tells a timeout from another storage failure", async () => {
+    const { deps } = setup(await speech(1), undefined, 5);
+    deps.store.persist.mockImplementation(() => new Promise<never>(() => {}));
+    await expect(createMediaProcessor(deps)(audioInput)).rejects.toMatchObject({ code: "TIMEOUT" });
   });
 
   it("keeps internal metadata out of the v1 result", async () => {
@@ -326,7 +355,7 @@ describe("persistence and internal metadata", () => {
     ["fails", async () => { throw new Error("private"); }],
     ["stalls", () => new Promise<never>(() => {})],
     ["returns another format", async () => ({ ok: true as const, bytes: jpeg(), width: 1, height: 1 })],
-  ])("never stores the original photo when the sanitizer %s", async (_, sanitize) => {
+  ])("stores nothing when the sanitizer %s", async (_, sanitize) => {
     const { deps, persist, log } = setup(png(), undefined, 5);
     deps.sanitizer.sanitize.mockImplementation(sanitize);
     await expect(createProcessMedia(deps)(photoInput)).rejects.toThrow(/^UNAVAILABLE$/);
@@ -349,7 +378,9 @@ describe("persistence and internal metadata", () => {
   it("keeps stored audio and its metadata when transcription fails", async () => {
     const { processInternally } = setup(await speech(1), async () => { throw new Error("down"); });
     expect(await processInternally(audioInput)).toMatchObject({
-      result: { valid: true, reason: "TRANSCRIPTION_FAILED" }, metadata: { stored: { key: "validated/new" }, durationSec: 1 },
+      result: { valid: true, reason: "TRANSCRIPTION_FAILED" }, metadata: {
+        original: { key: "key/ORIGINAL" }, durationSec: 1, transcription: { status: "TRANSCRIPTION_FAILED" },
+      },
     });
   });
 });

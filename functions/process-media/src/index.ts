@@ -1,13 +1,12 @@
 import { HandlerEventSchema, type MediaInput, type MediaResult } from "@/contracts/v1";
 import { createMediaProcessor, type Deps } from "./process";
 
-// Replace with the S3, Sharp and Transcribe adapters once their dependencies and
+// Replace with the S3 and Sharp adapters, and add Transcribe, once their dependencies and
 // permissions are available. Until then every call fails closed as UNAVAILABLE.
 const deps: Deps = {
   storage: { open: () => { throw new Error("STORAGE_NOT_CONFIGURED"); } },
   sanitizer: { sanitize: async () => { throw new Error("SANITIZER_NOT_CONFIGURED"); } },
   store: { persist: async () => { throw new Error("STORE_NOT_CONFIGURED"); } },
-  transcriber: { transcribe: async () => { throw new Error("TRANSCRIBER_NOT_CONFIGURED"); } },
   log: (entry) => console.log(JSON.stringify(entry)),
 };
 
