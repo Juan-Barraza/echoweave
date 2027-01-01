@@ -6,10 +6,24 @@ It returns results only. It never writes to the database.
 - **Entry point:** `src/index.ts` exports `handler`, `analyze` and `suggestQuestion`.
 - **Input:** `{ operation: "ANALYZE" | "QUESTION", payload }`. An invalid event throws `INVALID_INPUT`.
 - **Bundling:** resolve the `@/*` alias from `tsconfig.json` and include `zod`. Target Node 24.
-- **Permissions:** own logs only for now. The Bedrock adapter will need `bedrock:InvokeModel` on the approved model.
+- **Permissions:** own logs only for now. Calling Bedrock will need `bedrock:InvokeModel` on the approved model.
 - **Tests:** `bun run test tests/unit/intelligence`. They use fake models and never call AWS.
 
 No provider is configured yet. `ANALYZE` returns `MANUAL` and `QUESTION` returns `null`.
+
+## Bedrock
+
+`createBedrockModel({ converse, modelId })` is ready but not connected. The SDK call is injected:
+
+```ts
+const converse: Converse = (input, signal) =>
+  client.send(new ConverseCommand(input), { abortSignal: signal });
+```
+
+Nova Lite has [no native structured output](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html),
+so the adapter forces one tool call. It derives the [tool schema](https://docs.aws.amazon.com/nova/latest/userguide/tool-use-definition.html)
+from Zod and sends only `type`, `properties`, `required`, `items` and `enum`. Length limits cannot be sent.
+Zod and `revealFor` still validate every reply, and a truncated reply is discarded.
 
 ## Guarantees
 

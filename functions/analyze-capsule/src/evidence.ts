@@ -1,5 +1,8 @@
 import type { Word } from "@/contracts/v1";
 
+/** Absorbs floating point noise between contiguous words, in seconds. */
+const EPSILON = 1e-6;
+
 // Heuristics for model-written prose. Quotes are checked literally elsewhere.
 const BLAME = /(?<!\p{L})(mint|mient|mentir|culp|engañ|irresponsab|acus)/iu;
 const EMOTION = /(?<!\p{L})(enoj|enfad|molest|furios|celos|envidi|triste|resent|avergonz|asustad|mied)\p{L}*/giu;
@@ -60,9 +63,7 @@ export function locate(
   const [first, last] = found;
   const { startSec } = words[first];
   const { endSec } = words[last];
-  // Match the contract's own lookup. Overlapping words are not reliable.
-  const reliable = startSec < endSec &&
-    words.findIndex((w) => w.startSec === startSec) === first &&
-    words.findIndex((w) => w.endSec === endSec) === last;
+  // Words must follow each other. An overlap anywhere makes the alignment unreliable.
+  const reliable = words.every((word, i) => i === 0 || word.startSec >= words[i - 1].endSec - EPSILON);
   return reliable ? { startSec, endSec } : undefined;
 }
