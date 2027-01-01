@@ -33,4 +33,23 @@ describe("locate", () => {
     expect(locate("Yo fui.", "fui.", words(["Yo", 1, 2], ["fui.", 1, 3]))).toBeUndefined();
     expect(locate("Yo fui.", "Yo fui.", words(["Yo", 4, 5], ["fui.", 1, 2]))).toBeUndefined();
   });
+
+  it("omits times when words inside the quote overlap", () => {
+    expect(locate("Yo no fui.", "Yo no fui.", words(["Yo", 0, 2], ["no", 1, 3], ["fui.", 3, 4]))).toBeUndefined();
+  });
+
+  it("omits times when any other word is spoken during the quote", () => {
+    const text = "Hola. Yo fui. Adiós.";
+    const at = (hello: [number, number], bye: [number, number]) =>
+      locate(text, "Yo fui.", words(["Hola.", ...hello], ["Yo", 1, 2], ["fui.", 2, 3], ["Adiós.", ...bye]));
+    expect(at([0, 1], [3, 4])).toEqual({ startSec: 1, endSec: 3 });
+    expect(at([0, 1.2], [3, 4])).toBeUndefined();
+    expect(at([0, 1], [2.8, 4])).toBeUndefined();
+    expect(at([0, 4], [5, 6])).toBeUndefined();
+  });
+
+  it("accepts contiguous words with floating point noise", () => {
+    expect(locate("Yo fui.", "Yo fui.", words(["Yo", 0, 0.1 + 0.2], ["fui.", 0.3, 0.6])))
+      .toEqual({ startSec: 0, endSec: 0.6 });
+  });
 });

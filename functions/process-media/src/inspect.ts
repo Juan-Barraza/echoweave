@@ -99,6 +99,9 @@ function isWebp(bytes: Uint8Array) {
 const PHOTOS: [string, (bytes: Uint8Array) => boolean][] =
   [["image/png", isPng], ["image/jpeg", isJpeg], ["image/webp", isWebp]];
 
+export const isPhoto = (bytes: Uint8Array, mime: string) =>
+  PHOTOS.some(([type, matches]) => type === mime && matches(bytes));
+
 /** Checks real content. The declared type is only compared, never trusted. */
 export function inspect(bytes: Uint8Array, kind: MediaInput["kind"], mime: string): Inspection {
   if (!bytes.length) return reject("EMPTY");
